@@ -48,7 +48,7 @@ Teil von PK95 – läuft eigenständig oder unter [PK95 Core](https://github.com
 PK95 File braucht eine eingerichtete Domäne von **PK95 AD**. Core installiert und verbindet beide.
 
 1. PK95 Core installieren: ein Befehl auf dem Proxmox-Host, siehe
-   [PK95 Core → Installation](https://github.com/PhilippKuhlmann/pk95core#installation-auf-proxmox-ein-befehl).
+   [PK95 Core → Installation](https://github.com/PhilippKuhlmann/pk95core#installation).
 2. Zuerst PK95 AD: In Core links auf **Apps** gehen, unter **Verfügbar** bei „PK95 AD“ auf **Installieren**
    klicken und die Domäne unter *PK95 AD → Domäne* einrichten.
 3. Auf dem Proxmox-Host einen eigenen Mountpoint für die Daten anlegen (Container-ID und Größe anpassen):
