@@ -122,11 +122,11 @@ States: `unconfigured` | `joining` | `ready` | `failed`.
   "log": [],
   "defaults": {
     "hostname": "files",
-    "ip": "192.168.1.20",
+    "ip": "192.0.2.20",
     "ip_source": "probe",
     "interface": "eth0",
-    "subnet": "192.168.1.0/24",
-    "host_ips": ["192.168.1.10"]
+    "subnet": "192.0.2.0/24",
+    "host_ips": ["192.0.2.10"]
   },
   "storage": {
     "path": "/srv/files",
@@ -154,9 +154,9 @@ States: `unconfigured` | `joining` | `ready` | `failed`.
 - `storage`: preflight of the data root (`docs/design.md` §6). `problems` (German) block setup; `warnings` do not.
 - `server` after setup: `{"hostname", "fqdn", "netbios_name", "ip", "realm", "workgroup", "dc"}`.
 
-### `GET /api/setup/ip-check?ip=192.168.1.20`
+### `GET /api/setup/ip-check?ip=192.0.2.20`
 
-`200 {"ip": "192.168.1.20", "ok": false, "message": "Die Adresse 192.168.1.20 ist im Netz bereits vergeben (MAC bc:24:11:…)."}`.
+`200 {"ip": "192.0.2.20", "ok": false, "message": "Die Adresse 192.0.2.20 ist im Netz bereits vergeben (MAC bc:24:11:…)."}`.
 Checks for `ip_mode: managed`: valid IPv4, inside `subnet`, not the network or broadcast address, not one of
 `host_ips`, no answer to `arping -D` (2 s). With `&mode=existing`: the address is configured on an interface of the
 LXC and is not the DC's address.
@@ -166,11 +166,11 @@ LXC and is not the DC's address.
 ```json
 {
   "hostname": "files",
-  "ip": "192.168.1.20",
+  "ip": "192.0.2.20",
   "ip_mode": "managed",
   "realm": "ad.example.com",
   "workgroup": "EXAMPLE",
-  "dc": { "hostname": "dc1", "ip": "192.168.1.10" },
+  "dc": { "hostname": "dc1", "ip": "192.0.2.10" },
   "odj": "<base64 of the ODJ provisioning file>",
   "allow_system_disk": false
 }
@@ -186,7 +186,7 @@ touched).
 | field | rule |
 |---|---|
 | `hostname` | 1–15 chars `a-z0-9-`, no leading/trailing hyphen, not only digits, lowercase (normalised); must differ from `dc.hostname` and `workgroup` |
-| `ip` | IPv4 chosen by the user; prefix and interface come from `defaults.interface`/`subnet`. `managed`: as in `ip-check` („Die Adresse liegt nicht im Netz 192.168.1.0/24.“). `existing`: must already be configured on an interface of the LXC („Die Adresse 192.168.1.20 ist im LXC nicht vorhanden.“) |
+| `ip` | IPv4 chosen by the user; prefix and interface come from `defaults.interface`/`subnet`. `managed`: as in `ip-check` („Die Adresse liegt nicht im Netz 192.0.2.0/24.“). `existing`: must already be configured on an interface of the LXC („Die Adresse 192.0.2.20 ist im LXC nicht vorhanden.“) |
 | `ip_mode` | `managed` (default: the app adds the address to `eth0` after a DAD check and removes it on stop) \| `existing` (the operator configured it in Proxmox, e.g. `net1`; the app only binds to it) |
 | `realm`, `workgroup` | as in PK95 AD; Core copies them from `GET ad:/api/domain` |
 | `dc` | the DC's short hostname and IPv4 (written to `/etc/hosts` and `krb5.conf` as a fallback to DNS) |
@@ -216,7 +216,7 @@ smbd/winbindd, replaces `secrets.tdb`, starts both, checks the trust. `202`, pro
   "smbd":     { "state": "running", "pid": 52, "since": 1764090003000, "restarts": 0, "last_exit": "" },
   "winbindd": { "state": "running", "pid": 48, "since": 1764090002000, "restarts": 0, "last_exit": "" },
   "trust": { "ok": true, "checked_at": 1764093600000, "message": "" },
-  "ip": { "address": "192.168.1.20", "mode": "managed", "interface": "eth0", "present": true, "conflict": false },
+  "ip": { "address": "192.0.2.20", "mode": "managed", "interface": "eth0", "present": true, "conflict": false },
   "idmap": { "backend": "rid", "range": [10000, 64999], "max_rid": 54999, "next_rid": 1650,
              "percent": 3, "checked_at": 1764093600000, "warning": "" },
   "server": { "hostname": "files", "fqdn": "files.ad.example.com", "realm": "ad.example.com",
@@ -399,7 +399,7 @@ From `smbstatus --json` (Samba 4.22), refreshed per request (at most once every 
 ```json
 {
   "items": [
-    { "id": "3121", "pid": 4711, "user": "EXAMPLE\\max.muster", "machine": "192.168.1.112",
+    { "id": "3121", "pid": 4711, "user": "EXAMPLE\\max.muster", "machine": "192.0.2.112",
       "hostname": "PC-01", "protocol": "SMB3_11", "encrypted": false, "signed": true,
       "connected_at": 1764090100000, "shares": ["Buchhaltung", "Projekte"], "open_files": 3 }
   ],
@@ -535,7 +535,7 @@ What the account gets: `objectClass computer`, `sAMAccountName FILES$`, `userAcc
   "created": true,
   "odj": "<base64 of the provisioning file as written by net offlinejoin … savefile=>",
   "domain": { "realm": "ad.example.com", "netbios_domain": "EXAMPLE",
-              "dc": { "hostname": "dc1", "ip": "192.168.1.10" } }
+              "dc": { "hostname": "dc1", "ip": "192.0.2.10" } }
 }
 ```
 
@@ -594,4 +594,4 @@ env:
   - optional operator default: `PK95FILE_DEFAULT_IP` in Core's `.env`, passed into the container's environment
     (e.g. as a Core setting referenced by the catalog, `"{setting:file_default_ip|}"`; empty = not set).
 - `docs/lxc-setup.md`: mount point `mp0` at `/srv/pk95/files` with `backup=1`, a server IP outside the DHCP pool,
-  the Proxmox IP filter note – all with example values (192.168.1.x).
+  the Proxmox IP filter note – all with example values (192.0.2.x).

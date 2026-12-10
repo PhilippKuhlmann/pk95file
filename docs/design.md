@@ -47,8 +47,8 @@ named the same way as `pk95ad` → `ad` → `pk95-ad`.
 
 ### Facts
 
-- PK95 AD runs with `network_mode: host`, `interfaces = lo 192.168.1.10`, `bind interfaces only = yes`
-  (`pk95ad/smbconf.py`). So the DC holds **445/139 on 192.168.1.10 and 127.0.0.1 only**, not on `0.0.0.0`.
+- PK95 AD runs with `network_mode: host`, `interfaces = lo 192.0.2.10`, `bind interfaces only = yes`
+  (`pk95ad/smbconf.py`). So the DC holds **445/139 on 192.0.2.10 and 127.0.0.1 only**, not on `0.0.0.0`.
   Another address in the same network namespace is free for a second smbd.
 - Core starts apps only as containers on its own Docker host, with `network_mode` `bridge` or `host`.
   The catalog has no notion of macvlan/ipvlan networks or per-container LAN addresses.
@@ -58,7 +58,7 @@ named the same way as `pk95ad` → `ad` → `pk95-ad`.
 | Option | Works in the unprivileged LXC? | Core changes | Verdict |
 |---|---|---|---|
 | **A. Second IP on the LXC's `eth0`, app in host network, smbd bound to that IP only** | Yes: root in the LXC has `CAP_NET_ADMIN` in its own netns, so `ip addr add` on `eth0` is allowed. The MAC stays the same, so Proxmox's MAC filter is not involved. | Only a catalog entry (`network_mode: host`, `cap_add: [NET_ADMIN, NET_RAW]`, as PK95 Proxy already has) | **Recommended** |
-| B. Docker ipvlan L2 / macvlan network with its own LAN IP | Unconfirmed. Reports of Docker in an unprivileged LXC with ipvlan are mixed (runc sysctl problems); macvlan is broken by Proxmox's firewall MAC filter. An ipvlan/macvlan child **cannot reach its parent's IP**, and the DC *is* the parent's IP (192.168.1.10), so the container would need a second bridge network plus a host route just to talk to its own DC. | New catalog type (driver, parent, subnet, gateway, IP from the setup), attaching two networks, IP as a setup parameter | Rejected for v1 |
+| B. Docker ipvlan L2 / macvlan network with its own LAN IP | Unconfirmed. Reports of Docker in an unprivileged LXC with ipvlan are mixed (runc sysctl problems); macvlan is broken by Proxmox's firewall MAC filter. An ipvlan/macvlan child **cannot reach its parent's IP**, and the DC *is* the parent's IP (192.0.2.10), so the container would need a second bridge network plus a host route just to talk to its own DC. | New catalog type (driver, parent, subnet, gateway, IP from the setup), attaching two networks, IP as a setup parameter | Rejected for v1 |
 | C. Second LXC or VM | Works, but Core cannot start or manage it | Core would need a remote Docker host | Out of scope |
 | D. Shares on the DC | Works; Samba advises against it (DC idmap, ABE and recycle bin on the DC's smbd) | AD would host the shares | Emergency only |
 
@@ -72,18 +72,18 @@ named the same way as `pk95ad` → `ad` → `pk95-ad`.
   The prefix and interface are taken from `eth0` (the interface of the route to the DC), not entered.
 - Two modes (`ip_mode`):
   - `managed` (default): before first use the app checks the address with `arping -D` (duplicate address
-    detection) and refuses a taken one („Die Adresse 192.168.1.20 ist im Netz bereits vergeben.“). On every start it
-    runs `ip addr replace 192.168.1.20/24 dev eth0`, then sends gratuitous ARP (`arping -U -c 2`). The monitor adds
+    detection) and refuses a taken one („Die Adresse 192.0.2.20 ist im Netz bereits vergeben.“). On every start it
+    runs `ip addr replace 192.0.2.20/24 dev eth0`, then sends gratuitous ARP (`arping -U -c 2`). The monitor adds
     the address again if it disappears and checks for conflicts. On a clean stop it removes it (`ip addr del`), so a
     stopped app leaves no orphan address.
   - `existing`: the operator configured the address in Proxmox (e.g. `net1` on the same bridge, which also shows it in
     the GUI and in the Proxmox IP filter). The app only checks that the address is present on an interface and binds
     to it. It never adds or removes it, and it skips the DAD check (the address is already ours). If the address is
-    missing, smbd stays down with a German message („Die Adresse 192.168.1.20 ist im LXC nicht vorhanden.“).
-- `smb.conf`: `interfaces = 192.168.1.20/24`, `bind interfaces only = yes`, `smb ports = 445`,
+    missing, smbd stays down with a German message („Die Adresse 192.0.2.20 ist im LXC nicht vorhanden.“).
+- `smb.conf`: `interfaces = 192.0.2.20/24`, `bind interfaces only = yes`, `smb ports = 445`,
   `disable netbios = yes` (no nmbd: UDP 137/138 would collide with the DC's NBT server, and DNS is enough).
   smbd does not listen on 135 (RPC services run on demand over named pipes).
-- winbindd talks to the DC (192.168.1.10) inside the same netns, so no routing tricks are needed.
+- winbindd talks to the DC (192.0.2.10) inside the same netns, so no routing tricks are needed.
 - DNS: the container resolves through PK95 DNS on `127.0.0.1:53` (the realm is already forwarded to Samba on
   5300 for PK95 AD). The app rewrites `/etc/resolv.conf` the same way PK95 AD does (keeps the original lines as
   comments, and only once `127.0.0.1:53` answers the realm's SOA).
@@ -92,7 +92,7 @@ named the same way as `pk95ad` → `ad` → `pk95-ad`.
   address has to be added to the IP set `ipfilter-net0` (the MAC filter is no problem).
 - In `managed` mode the address does not show in the Proxmox GUI. PK95 AD's `defaults.host_ips` will list it too
   (cosmetic; only used by AD's setup wizard).
-- **The DC must not pick up the new address.** PK95 AD has `interfaces = lo 192.168.1.10` with `bind interfaces only`,
+- **The DC must not pick up the new address.** PK95 AD has `interfaces = lo 192.0.2.10` with `bind interfaces only`,
   so neither Samba's listeners nor `samba_dnsupdate` should see the new address. The integration test checks it: the DC's A records
   (`dc1`, `@`, `gc._msdcs` …) are identical before and after the second address appears, also after a forced
   `samba_dnsupdate` run.
@@ -128,7 +128,7 @@ Flow (orchestrated by the Core module; the file app never talks to PK95 AD direc
 1. Core: `GET ad:/api/domain` → realm, NetBIOS domain, DC name and IP.
 2. Core: `POST ad:/api/computers/odj` `{"name": "files", "dns_hostname": "files.ad.example.com", …}` →
    blob (new AD endpoint, spec in `docs/api.md` → "Needed from PK95 AD").
-3. Core: `POST ad:/api/dns/zones/ad.example.com/records` → A record `files` → 192.168.1.20.
+3. Core: `POST ad:/api/dns/zones/ad.example.com/records` → A record `files` → 192.0.2.20.
 4. Core: `POST file:/api/setup` with hostname, IP, realm, workgroup and the blob.
 5. File app: `net offlinejoin requestodj loadfile=…` (blob from a `0600` temp file, deleted afterwards), start
    winbindd, check `wbinfo -t` (trust), `wbinfo -P` (netlogon), resolve a test group, start smbd.
@@ -378,7 +378,7 @@ from Windows (Computer Management).
     realm = AD.EXAMPLE.COM
     security = ads
     server role = member server
-    interfaces = 192.168.1.20/24
+    interfaces = 192.0.2.20/24
     bind interfaces only = yes
     smb ports = 445
     disable netbios = yes
@@ -461,7 +461,7 @@ smb.conf and reloads smbd; connected Macs keep their negotiated behaviour until 
    `ip_mode: existing` for an address the operator configured in Proxmox (`net1`), which the app never adds or
    removes. Integration test: the DC's DNS records are unchanged after the second address appears.
    **Decided (user):** a fixed address outside the DHCP pool, entered at runtime (Core wizard, or `PK95FILE_DEFAULT_IP`
-   in Core's `.env`); no repository contains it. Examples everywhere use 192.168.1.20.
+   in Core's `.env`); no repository contains it. Examples everywhere use 192.0.2.20.
 2. **Join: accepted.** ODJ (`composeodj` on the AD side, `requestodj` on the member), `join_user`/`join_password` as a
    one-time fallback. CI spike first against `ghcr.io/philippkuhlmann/pk95-ad:1.4.0`; its result decides the AD endpoint.
 3. **idmap: changed to `rid`.** `EXAMPLE` rid 10000–64999 (RIDs up to 54999), `*` tdb 3000–7999. No change on
