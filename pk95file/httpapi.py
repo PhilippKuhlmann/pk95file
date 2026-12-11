@@ -42,6 +42,8 @@ class Request:
     headers: dict
     body: object = None
     params: dict[str, str] = field(default_factory=dict)
+    remote: str = ""
+    session: dict | None = None  # the web interface's session, when the request came with one
 
     def q(self, name: str, default: str = "") -> str:
         return self.query.get(name, default)
@@ -62,6 +64,7 @@ class Response:
     status: int
     body: object = None
     content_type: str = "application/json; charset=utf-8"
+    headers: list = field(default_factory=list)  # extra (name, value): Set-Cookie, Location, Cache-Control
 
 
 @dataclass
@@ -69,7 +72,8 @@ class Route:
     method: str
     pattern: re.Pattern
     handler: object
-    auth: bool = True
+    auth: bool | str = True  # True: Bearer token (or a web session on /api/*), False: none, "web": the handler checks
+    form: bool = False       # also accepts application/x-www-form-urlencoded (login and logout forms)
 
 
 def compile_path(path: str) -> re.Pattern:
@@ -93,9 +97,9 @@ class Router:
     def __init__(self):
         self.routes: list[Route] = []
 
-    def add(self, method: str, path: str, handler, auth: bool = True) -> None:
+    def add(self, method: str, path: str, handler, auth: bool | str = True, form: bool = False) -> None:
         """path uses {name} for one segment, {name:regex} for a custom pattern (braces may nest)."""
-        self.routes.append(Route(method, compile_path(path), handler, auth))
+        self.routes.append(Route(method, compile_path(path), handler, auth, form))
 
     def match(self, method: str, path: str):
         allowed = []
@@ -118,7 +122,7 @@ def token_ok(header: str | None, token: str) -> bool:
     return hmac.compare_digest(given.strip().encode("utf-8"), token.encode("utf-8"))
 
 
-def make_handler(router: Router, token: str, core_mode: bool):
+def make_handler(router: Router, token: str, core_mode: bool, web=None):
     class Handler(BaseHTTPRequestHandler):
         server_version = "pk95file"
         sys_version = ""
@@ -138,7 +142,11 @@ def make_handler(router: Router, token: str, core_mode: bool):
             if resp.status != 204:
                 self.send_header("Content-Type", resp.content_type)
                 self.send_header("Content-Length", str(len(data)))
-            self.send_header("Cache-Control", "no-store")
+            names = {k.lower() for k, _ in resp.headers}
+            for k, v in resp.headers:
+                self.send_header(k, v)
+            if "cache-control" not in names:
+                self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.end_headers()
             if self.command != "HEAD" and resp.status != 204:
@@ -153,7 +161,8 @@ def make_handler(router: Router, token: str, core_mode: bool):
             query = {k: v[-1] for k, v in parse_qs(url.query, keep_blank_values=True).items()}
             method = self.command
 
-            if path == "/" and method in ("GET", "HEAD"):
+            ui = web is not None and web.enabled
+            if path == "/" and method in ("GET", "HEAD") and not ui:
                 if core_mode:
                     self._send(Response(200, CORE_NOTE, "text/html; charset=utf-8"))
                 else:
@@ -175,10 +184,17 @@ def make_handler(router: Router, token: str, core_mode: bool):
                 self._error(404, "Nicht gefunden.")
                 return
 
-            if route.auth and not token_ok(self.headers.get("Authorization"), token):
-                self._drain()
-                self._error(401, "Nicht angemeldet.")
-                return
+            session = web.session(self.headers) if ui else None
+            if route.auth is True and not token_ok(self.headers.get("Authorization"), token):
+                # the web interface calls the same API with its session instead of the token (never in the browser)
+                if not (session and session.get("authed") and path.startswith("/api/")):
+                    self._drain()
+                    self._error(401, "Nicht angemeldet.")
+                    return
+                if method not in ("GET", "HEAD") and not web.csrf_ok(session, self.headers.get("X-CSRF-Token")):
+                    self._drain()
+                    self._error(403, "Die Sitzung ist abgelaufen. Bitte die Seite neu laden.")
+                    return
 
             body = None
             if method in ("POST", "PUT", "DELETE", "PATCH"):
@@ -187,7 +203,8 @@ def make_handler(router: Router, token: str, core_mode: bool):
                 has_body = bool(self.headers.get("Transfer-Encoding")) or (
                     bool(length) and length.isdigit() and int(length) > 0)
                 # A request without a body needs no Content-Type (DELETE from Core); with a body it must be JSON.
-                if has_body and ctype != "application/json":
+                form = route.form and ctype == "application/x-www-form-urlencoded"
+                if has_body and ctype != "application/json" and not form:
                     self._drain()
                     self._error(415, "Bitte Content-Type: application/json senden.")
                     return
@@ -201,7 +218,9 @@ def make_handler(router: Router, token: str, core_mode: bool):
                     self.close_connection = True
                     return
                 raw = self.rfile.read(n) if n else b""
-                if raw.strip():
+                if raw.strip() and form:
+                    body = {k: v[-1] for k, v in parse_qs(raw.decode("utf-8", "replace"), keep_blank_values=True).items()}
+                elif raw.strip():
                     try:
                         body = json.loads(raw.decode("utf-8"))
                     except (ValueError, UnicodeDecodeError):
@@ -210,7 +229,7 @@ def make_handler(router: Router, token: str, core_mode: bool):
             else:
                 self._drain()
 
-            req = Request(method, path, query, self.headers, body, params)
+            req = Request(method, path, query, self.headers, body, params, self.client_address[0], session)
             try:
                 resp = route.handler(req)
             except ApiError as exc:
@@ -250,5 +269,5 @@ class Server(ThreadingHTTPServer):
     allow_reuse_address = True
 
 
-def serve(host: str, port: int, router: Router, token: str, core_mode: bool) -> Server:
-    return Server((host, port), make_handler(router, token, core_mode))
+def serve(host: str, port: int, router: Router, token: str, core_mode: bool, web=None) -> Server:
+    return Server((host, port), make_handler(router, token, core_mode, web))

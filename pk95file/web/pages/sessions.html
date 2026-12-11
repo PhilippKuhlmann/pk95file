@@ -1,0 +1,88 @@
+<div x-data="fileSessions">
+    <div class="flex flex-wrap w-full items-center justify-between gap-3 px-3 pt-4 pb-1">
+        <div class="flex min-w-0 flex-col">
+            <h1 class="flex flex-wrap items-center gap-3 text-2xl font-CoconPro text-gray-900 dark:text-gray-100">Sitzungen</h1>
+            <div class="mt-0.5 text-sm text-gray-500 dark:text-gray-400">Wer gerade mit dem Dateiserver verbunden ist und welche Dateien offen sind.</div>
+        </div>
+    </div>
+
+    <template x-if="notReady">
+        <div class="flex flex-wrap items-center justify-between gap-3 p-4 shadow-xs transition rounded-xl border border-cerulean-200 bg-cerulean-50 dark:bg-cerulean-900/10 dark:border-cerulean-800 m-3" data-file-not-ready>
+            <div class="min-w-0 flex-1"><div class="font-DINPro-bold text-cerulean-900 dark:text-cerulean-200">Der Dateiserver ist noch nicht eingerichtet</div>
+                <div class="text-sm text-cerulean-700 dark:text-cerulean-400">Freigaben und Sitzungen gibt es erst, wenn PK95 File der Domäne beigetreten ist.</div></div>
+            <div class="flex shrink-0 items-center gap-2"><a href="/" class="items-center justify-center gap-1.5 rounded-lg font-DINPro-bold shadow-xs transition-colors inline-flex px-3 py-1.5 text-xs bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 dark:bg-gray-700 dark:text-gray-200 dark:border-gray-600 dark:hover:bg-gray-600">Zum Einrichtungsassistenten</a></div>
+        </div>
+    </template>
+    <template x-if="loadError">
+        <div class="flex flex-wrap items-center justify-between gap-3 p-4 shadow-xs transition rounded-xl border border-amber-300 bg-amber-50 dark:border-amber-700/60 dark:bg-amber-900/20 m-3">
+            <div class="min-w-0 flex-1"><div class="font-DINPro-bold text-amber-900 dark:text-amber-200">PK95 File antwortet nicht</div><div class="text-sm text-amber-800 dark:text-amber-300" x-text="loadError"></div></div>
+        </div>
+    </template>
+
+    <template x-if="loaded && !notReady && !loadError">
+        <div>
+            <template x-if="!sessions.length">
+                <div class="m-3 flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-gray-300 bg-white/50 px-6 py-12 text-center dark:border-gray-700 dark:bg-gray-800/40">
+                    <div class="text-sm text-gray-500 dark:text-gray-400">Gerade ist niemand verbunden.</div>
+                </div>
+            </template>
+            <template x-if="sessions.length">
+                <div class="rounded-xl border border-gray-200 bg-white shadow-xs dark:border-gray-700 dark:bg-gray-800 relative m-3 overflow-x-auto">
+                    <table class="w-full text-left text-sm text-gray-900 dark:text-gray-100" data-sessions>
+                        <thead class="border-b border-gray-200 text-xs uppercase tracking-wide text-gray-500 dark:border-gray-700 dark:text-gray-400">
+                            <tr><th class="px-4 py-3">Benutzer</th><th class="px-4 py-3">Rechner</th><th class="hidden px-4 py-3 md:table-cell">Freigaben</th><th class="hidden px-4 py-3 lg:table-cell">Verbunden seit</th><th class="hidden px-4 py-3 text-right sm:table-cell">Offene Dateien</th><th class="px-4 py-3"><span class="sr-only">Aktionen</span></th></tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
+                            <template x-for="s in sessions" :key="s.id">
+                                <tr>
+                                    <td class="px-4 py-3 align-top font-medium" x-text="s.user || '–'"></td>
+                                    <td class="px-4 py-3 align-top"><span x-text="s.hostname || s.machine || '–'"></span><span class="block font-mono text-xs text-gray-500 dark:text-gray-400" x-text="machine(s)"></span></td>
+                                    <td class="hidden px-4 py-3 align-top text-gray-700 md:table-cell dark:text-gray-300" x-text="(s.shares || []).join(', ') || '–'"></td>
+                                    <td class="hidden px-4 py-3 align-top text-gray-700 lg:table-cell dark:text-gray-300" x-text="fmt.when(s.connected_at)"></td>
+                                    <td class="hidden px-4 py-3 text-right align-top tabular-nums sm:table-cell" x-text="s.open_files || 0"></td>
+                                    <td class="px-4 py-3 text-right align-top">
+                                        <button type="button" data-disconnect x-on:click="disconnect(s)" class="items-center justify-center gap-1.5 rounded-lg font-DINPro-bold shadow-xs transition-colors inline-flex px-3 py-1.5 text-xs bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 dark:bg-gray-700 dark:text-gray-200 dark:border-gray-600 dark:hover:bg-gray-600">Sitzung trennen</button>
+                                    </td>
+                                </tr>
+                            </template>
+                        </tbody>
+                    </table>
+                </div>
+            </template>
+
+            <div class="mx-3 mt-6 flex flex-wrap items-center justify-between gap-2">
+                <h2 class="font-DINPro-bold text-gray-900 dark:text-gray-100">Offene Dateien</h2>
+                <select x-show="shareOptions.length" x-model="share" x-on:change="loadFiles()" aria-label="Freigabe" class="w-full rounded-lg border bg-white px-3 py-2 text-base shadow-xs dark:bg-gray-700 text-gray-900 dark:text-gray-100 border-gray-300 dark:border-gray-700 sm:w-56">
+                    <option value="">Alle Freigaben</option>
+                    <template x-for="name in shareOptions"><option :value="name" x-text="name"></option></template>
+                </select>
+            </div>
+            <p class="mx-3 mt-1 text-xs text-gray-500 dark:text-gray-400">Eine einzelne Datei lässt sich nicht schließen. Hängt eine Datei, trenne die Sitzung, zu der sie gehört.</p>
+            <p x-show="filesError" class="m-3 text-sm text-amber-800 dark:text-amber-300" x-text="filesError"></p>
+            <template x-if="!filesError && !files.length">
+                <div class="m-3 flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-gray-300 bg-white/50 px-6 py-12 text-center dark:border-gray-700 dark:bg-gray-800/40">
+                    <div class="text-sm text-gray-500 dark:text-gray-400">Keine offenen Dateien.</div>
+                </div>
+            </template>
+            <template x-if="!filesError && files.length">
+                <div class="rounded-xl border border-gray-200 bg-white shadow-xs dark:border-gray-700 dark:bg-gray-800 relative m-3 overflow-x-auto">
+                    <table class="w-full text-left text-sm text-gray-900 dark:text-gray-100" data-open-files>
+                        <thead class="border-b border-gray-200 text-xs uppercase tracking-wide text-gray-500 dark:border-gray-700 dark:text-gray-400">
+                            <tr><th class="px-4 py-3">Datei</th><th class="px-4 py-3">Benutzer</th><th class="hidden px-4 py-3 sm:table-cell">Zugriff</th><th class="hidden px-4 py-3 md:table-cell">Geöffnet</th></tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
+                            <template x-for="(f, i) in files" :key="i">
+                                <tr>
+                                    <td class="px-4 py-3 align-top"><span class="font-medium" x-text="f.share"></span><span class="block wrap-anywhere font-mono text-xs text-gray-600 dark:text-gray-300" x-text="f.path"></span></td>
+                                    <td class="px-4 py-3 align-top" x-text="f.user"></td>
+                                    <td class="hidden px-4 py-3 align-top sm:table-cell" x-text="({ read: 'Lesen', write: 'Schreiben' })[f.mode] || f.mode"></td>
+                                    <td class="hidden px-4 py-3 align-top text-gray-700 md:table-cell dark:text-gray-300" x-text="fmt.when(f.opened_at)"></td>
+                                </tr>
+                            </template>
+                        </tbody>
+                    </table>
+                </div>
+            </template>
+        </div>
+    </template>
+</div>

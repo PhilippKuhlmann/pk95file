@@ -1,0 +1,301 @@
+<div x-data="fileShares">
+    <div class="flex flex-wrap w-full items-center justify-between gap-3 px-3 pt-4 pb-1">
+        <div class="flex min-w-0 flex-col">
+            <h1 class="flex flex-wrap items-center gap-3 text-2xl font-CoconPro text-gray-900 dark:text-gray-100">Freigaben</h1>
+            <div class="mt-0.5 text-sm text-gray-500 dark:text-gray-400">Ordner auf dem Dateiserver, die Windows-Rechner als Netzlaufwerk verbinden. Rechte vergibst du über Gruppen der Domäne.</div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 sm:gap-3" x-show="loaded && !notReady && editing === null">
+            <button type="button" x-on:click="create()" class="items-center justify-center gap-1.5 rounded-lg font-DINPro-bold shadow-xs transition-colors focus:outline-hidden focus:ring-2 focus:ring-offset-2 disabled:opacity-50 dark:focus:ring-offset-gray-800 inline-flex px-4 py-2 text-sm bg-cerulean-600 text-white hover:bg-cerulean-700 focus:ring-cerulean-500">
+                <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><use href="/ui/icons.svg#plus"/></svg>Freigabe anlegen</button>
+        </div>
+    </div>
+
+    <template x-if="notReady">
+        <div class="flex flex-wrap items-center justify-between gap-3 p-4 shadow-xs transition rounded-xl border border-cerulean-200 bg-cerulean-50 dark:bg-cerulean-900/10 dark:border-cerulean-800 m-3" data-file-not-ready>
+            <div class="min-w-0 flex-1"><div class="font-DINPro-bold text-cerulean-900 dark:text-cerulean-200">Der Dateiserver ist noch nicht eingerichtet</div>
+                <div class="text-sm text-cerulean-700 dark:text-cerulean-400">Freigaben und Sitzungen gibt es erst, wenn PK95 File der Domäne beigetreten ist.</div></div>
+            <div class="flex shrink-0 items-center gap-2"><a href="/" class="items-center justify-center gap-1.5 rounded-lg font-DINPro-bold shadow-xs transition-colors inline-flex px-3 py-1.5 text-xs bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 dark:bg-gray-700 dark:text-gray-200 dark:border-gray-600 dark:hover:bg-gray-600">Zum Einrichtungsassistenten</a></div>
+        </div>
+    </template>
+    <template x-if="loadError">
+        <div class="flex flex-wrap items-center justify-between gap-3 p-4 shadow-xs transition rounded-xl border border-amber-300 bg-amber-50 dark:border-amber-700/60 dark:bg-amber-900/20 m-3">
+            <div class="min-w-0 flex-1"><div class="font-DINPro-bold text-amber-900 dark:text-amber-200">PK95 File antwortet nicht</div><div class="text-sm text-amber-800 dark:text-amber-300" x-text="loadError"></div></div>
+        </div>
+    </template>
+
+    <template x-if="loaded && !notReady && !loadError && !shares.length">
+        <div class="m-3 flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-gray-300 bg-white/50 px-6 py-12 text-center dark:border-gray-700 dark:bg-gray-800/40">
+            <div class="text-sm text-gray-500 dark:text-gray-400">Noch keine Freigaben.</div>
+        </div>
+    </template>
+
+    <!-- below md: one card per share -->
+    <div class="m-3 space-y-3 md:hidden" data-share-cards x-show="shares.length">
+        <template x-for="sh in shares" :key="'card-' + sh.name">
+            <div class="rounded-xl border border-gray-200 bg-white shadow-xs dark:border-gray-700 dark:bg-gray-800 p-4" :data-share-card="sh.name" x-data="{ r: row(sh), copied: false }">
+                <div class="flex items-start justify-between gap-2">
+                    <div class="min-w-0">
+                        <button type="button" x-on:click="edit(sh)" class="text-left font-DINPro-bold break-all text-cerulean-700 hover:underline dark:text-cerulean-300" x-text="sh.name"></button>
+                        <span x-show="sh.hidden" class="inline-flex items-center rounded px-1.5 py-0.5 text-xs font-medium ml-1" :class="TONES.gray">versteckt</span>
+                        <span x-show="sh.description" class="block text-xs text-gray-500 dark:text-gray-400" x-text="sh.description"></span>
+                    </div>
+                    <span class="inline-flex items-center rounded px-1.5 py-0.5 text-xs font-medium shrink-0" :class="TONES[r.tone]" x-text="r.label"></span>
+                </div>
+                <p x-show="r.unresolved" class="mt-1 text-xs text-amber-800 dark:text-amber-300" x-text="r.unresolvedText"></p>
+                <dl class="mt-3 space-y-2 text-sm text-gray-900 dark:text-gray-100">
+                    <div><dt class="text-[11px] uppercase tracking-wide text-gray-500 dark:text-gray-400">Pfad</dt>
+                        <dd><button type="button" x-on:click="$kopieren(sh.unc)" class="font-mono text-xs wrap-anywhere text-left hover:text-cerulean-700" :data-tip="copied ? 'Kopiert' : 'Kopieren'" x-text="sh.unc"></button></dd></div>
+                    <div><dt class="text-[11px] uppercase tracking-wide text-gray-500 dark:text-gray-400">Rechte</dt><dd class="text-gray-700 dark:text-gray-300" data-rights x-text="r.rights"></dd></div>
+                    <div><dt class="text-[11px] uppercase tracking-wide text-gray-500 dark:text-gray-400">Belegung</dt>
+                        <dd><div class="text-sm tabular-nums"><span x-text="fmt.bytes(r.used)"></span><span x-show="r.quota > 0" class="text-gray-500 dark:text-gray-400" x-text="' von ' + fmt.bytes(r.quota)"></span></div>
+                            <div x-show="r.pct !== null" class="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-gray-700"><div class="h-full rounded-full" :class="r.barTone" :style="`width: ${r.pct}%`"></div></div></dd></div>
+                </dl>
+                <div class="mt-3 border-t border-gray-100 pt-2 dark:border-gray-700 flex justify-end gap-1">
+                    <button type="button" data-tip="Vorgängerversionen" aria-label="Vorgängerversionen" x-on:click="openSnapshots(sh)" class="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-cerulean-600 dark:text-gray-400 dark:hover:bg-gray-700"><svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="/ui/icons.svg#clock"/></svg></button>
+                    <button type="button" data-tip="Bearbeiten" aria-label="Bearbeiten" x-on:click="edit(sh)" class="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-cerulean-600 dark:text-gray-400 dark:hover:bg-gray-700"><svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="/ui/icons.svg#pencil"/></svg></button>
+                    <button type="button" :data-tip="sh.name + ' löschen'" :aria-label="sh.name + ' löschen'" x-on:click="confirmDelete(sh)" class="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-red-600 dark:text-gray-400 dark:hover:bg-gray-700"><svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="/ui/icons.svg#trash"/></svg></button>
+                </div>
+            </div>
+        </template>
+    </div>
+
+    <!-- from md: the table -->
+    <div class="rounded-xl border border-gray-200 bg-white shadow-xs dark:border-gray-700 dark:bg-gray-800 relative m-3 hidden overflow-x-auto md:block" x-show="shares.length">
+        <table class="w-full text-left text-sm text-gray-900 dark:text-gray-100" data-shares>
+            <thead class="border-b border-gray-200 text-xs uppercase tracking-wide text-gray-500 dark:border-gray-700 dark:text-gray-400">
+                <tr><th class="px-4 py-3">Name</th><th class="hidden px-4 py-3 xl:table-cell">Pfad</th><th class="hidden px-4 py-3 xl:table-cell">Rechte</th><th class="px-4 py-3">Status</th><th class="px-4 py-3">Belegung</th><th class="px-4 py-3"><span class="sr-only">Aktionen</span></th></tr>
+            </thead>
+            <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
+                <template x-for="sh in shares" :key="sh.name">
+                    <tr :data-share="sh.name" x-data="{ r: row(sh), copied: false }">
+                        <td class="min-w-48 px-4 py-3 align-top">
+                            <button type="button" x-on:click="edit(sh)" class="text-left font-DINPro-bold text-cerulean-700 hover:underline dark:text-cerulean-300" x-text="sh.name"></button>
+                            <span x-show="sh.hidden" class="inline-flex items-center rounded px-1.5 py-0.5 text-xs font-medium ml-1" :class="TONES.gray">versteckt</span>
+                            <span x-show="sh.description" class="block text-xs text-gray-500 dark:text-gray-400" x-text="sh.description"></span>
+                            <span x-show="r.unresolved" class="block text-xs text-amber-800 dark:text-amber-300" x-text="r.unresolvedText"></span>
+                            <span class="mt-1 block xl:hidden"><button type="button" x-on:click="$kopieren(sh.unc)" class="font-mono text-xs text-gray-600 dark:text-gray-300 hover:text-cerulean-700" :data-tip="copied ? 'Kopiert' : 'Kopieren'" x-text="sh.unc"></button></span>
+                        </td>
+                        <td class="hidden px-4 py-3 align-top xl:table-cell"><button type="button" x-on:click="$kopieren(sh.unc)" class="font-mono text-xs text-left wrap-anywhere hover:text-cerulean-700" :data-tip="copied ? 'Kopiert' : 'Kopieren'" x-text="sh.unc"></button></td>
+                        <td class="hidden max-w-64 px-4 py-3 align-top text-xs text-gray-700 xl:table-cell dark:text-gray-300" x-text="r.rights"></td>
+                        <td class="px-4 py-3 align-top"><span class="inline-flex items-center rounded px-1.5 py-0.5 text-xs font-medium" :class="TONES[r.tone]" :data-status="sh.status" x-text="r.label"></span></td>
+                        <td class="min-w-36 px-4 py-3 align-top">
+                            <div class="text-sm tabular-nums"><span x-text="fmt.bytes(r.used)"></span><span x-show="r.quota > 0" class="text-gray-500 dark:text-gray-400" x-text="' von ' + fmt.bytes(r.quota)"></span></div>
+                            <div x-show="r.pct !== null" class="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-gray-700" role="img" :aria-label="`${r.pct} % des Kontingents`"><div class="h-full rounded-full" :class="r.barTone" :style="`width: ${r.pct}%`"></div></div>
+                        </td>
+                        <td class="px-4 py-3 align-top"><div class="flex justify-end gap-1">
+                            <button type="button" data-tip="Vorgängerversionen" aria-label="Vorgängerversionen" x-on:click="openSnapshots(sh)" class="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-cerulean-600 dark:text-gray-400 dark:hover:bg-gray-700"><svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="/ui/icons.svg#clock"/></svg></button>
+                            <button type="button" data-tip="Bearbeiten" aria-label="Bearbeiten" x-on:click="edit(sh)" class="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-cerulean-600 dark:text-gray-400 dark:hover:bg-gray-700"><svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="/ui/icons.svg#pencil"/></svg></button>
+                            <button type="button" :data-tip="sh.name + ' löschen'" :aria-label="sh.name + ' löschen'" x-on:click="confirmDelete(sh)" class="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-red-600 dark:text-gray-400 dark:hover:bg-gray-700"><svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="/ui/icons.svg#trash"/></svg></button>
+                        </div></td>
+                    </tr>
+                </template>
+            </tbody>
+        </table>
+    </div>
+
+    <!-- create / edit -->
+    <div x-on:pk95-close="editing = null">
+        <template x-if="editing !== null">
+            <div class="fixed inset-0 z-[55] flex items-stretch justify-center sm:items-center sm:p-4" x-data="modal({ close: 'share' })" x-on:keydown.escape.prevent.stop="requestClose()" x-on:keydown.tab="trap($event)" data-modal>
+                <div class="absolute inset-0 bg-gray-900/60 transition-opacity duration-150 dark:bg-black/70" :class="shown ? 'opacity-100' : 'opacity-0'" x-on:click="requestClose()" aria-hidden="true"></div>
+                <div x-ref="panel" role="dialog" aria-modal="true" aria-labelledby="share-title" class="relative flex h-dvh w-full flex-col bg-white shadow-xl transition-opacity duration-150 sm:h-auto sm:max-h-[calc(100dvh-2rem)] sm:rounded-xl sm:border sm:border-gray-200 dark:bg-gray-800 sm:dark:border-gray-700 sm:max-w-2xl" :class="shown ? 'opacity-100' : 'opacity-0'">
+                    <div class="flex shrink-0 items-start justify-between gap-3 border-b border-gray-200 px-5 py-4 dark:border-gray-700">
+                        <h2 id="share-title" class="min-w-0 text-lg font-CoconPro text-gray-900 dark:text-gray-100" x-text="editing === 'new' ? 'Freigabe anlegen' : 'Freigabe ' + editing"></h2>
+                        <button type="button" x-on:click="requestClose()" aria-label="Schließen" data-tip="Schließen" class="-m-1.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-white"><svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="/ui/icons.svg#x"/></svg></button>
+                    </div>
+                    <form class="flex min-h-0 flex-1 flex-col" x-on:submit.prevent="save()">
+                        <div x-ref="body" class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4" x-on:input="dirty = true" x-on:change="dirty = true">
+                            <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+                                <template x-if="editing === 'new'">
+                                    <div class="flex min-w-0 flex-col">
+                                        <label class="block font-medium text-sm text-gray-900 dark:text-gray-100" for="sh-name">Name<span class="ml-0.5 text-red-500" aria-hidden="true">*</span></label>
+                                        <input id="sh-name" x-model="form.name" maxlength="80" placeholder="Projekte" class="rounded-lg shadow-xs dark:bg-gray-700 dark:text-gray-100 border-gray-300 dark:border-gray-700 focus:border-cerulean-500 focus:ring-cerulean-500 mt-1.5 block w-full" :class="errors.name && 'border-red-500'">
+                                        <span class="mt-1 block text-xs text-gray-500 dark:text-gray-400">Lässt sich später nicht ändern. Endet der Name mit $, ist die Freigabe im Explorer versteckt.</span>
+                                        <span class="mt-1 block text-xs text-red-600 dark:text-red-400" x-show="errors.name && !offerAdopt" x-text="errors.name"></span>
+                                    </div>
+                                </template>
+                                <div class="flex min-w-0 flex-col" :class="editing === 'new' ? '' : 'md:col-span-2'">
+                                    <label class="block font-medium text-sm text-gray-900 dark:text-gray-100" for="sh-desc">Beschreibung</label>
+                                    <input id="sh-desc" x-model="form.description" maxlength="256" class="rounded-lg shadow-xs dark:bg-gray-700 dark:text-gray-100 border-gray-300 dark:border-gray-700 focus:border-cerulean-500 focus:ring-cerulean-500 mt-1.5 block w-full">
+                                </div>
+                                <template x-if="offerAdopt">
+                                    <div class="flex flex-wrap items-center justify-between gap-3 p-4 shadow-xs transition rounded-xl border border-amber-300 bg-amber-50 dark:border-amber-700/60 dark:bg-amber-900/20 md:col-span-2" data-adopt>
+                                        <div class="min-w-0 flex-1"><div class="font-DINPro-bold text-amber-900 dark:text-amber-200">Der Ordner existiert bereits</div>
+                                            <div class="text-sm text-amber-800 dark:text-amber-300">Von einer gelöschten Freigabe mit diesem Namen sind die Daten noch da. Übernehmen behält die Dateien, den Papierkorb, die Vorgängerversionen und die Rechte im Ordner.</div></div>
+                                        <div class="flex shrink-0 items-center gap-2"><button type="button" x-on:click="save(true)" class="items-center justify-center gap-1.5 rounded-lg font-DINPro-bold shadow-xs transition-colors inline-flex px-3 py-1.5 text-xs bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 dark:bg-gray-700 dark:text-gray-200 dark:border-gray-600 dark:hover:bg-gray-600">Übernehmen</button></div>
+                                    </div>
+                                </template>
+                                <div class="flex flex-col gap-1 md:col-span-2">
+                                    <label class="mt-1 inline-flex items-start gap-2"><input type="checkbox" x-model="form.enabled" class="mt-0.5 rounded border-gray-300 text-cerulean-600 focus:ring-cerulean-500 dark:border-gray-600 dark:bg-gray-700"><span class="text-sm text-gray-700 dark:text-gray-300">Freigabe aktiv<span class="block text-xs text-gray-500 dark:text-gray-400">Ausgeschaltet bleibt der Ordner erhalten, ist aber nicht erreichbar.</span></span></label>
+                                    <label class="mt-1 inline-flex items-start gap-2"><input type="checkbox" x-model="form.abe" class="mt-0.5 rounded border-gray-300 text-cerulean-600 focus:ring-cerulean-500 dark:border-gray-600 dark:bg-gray-700"><span class="text-sm text-gray-700 dark:text-gray-300">Nur sichtbar, was man lesen darf<span class="block text-xs text-gray-500 dark:text-gray-400">Ordner und Dateien ohne Leserecht blendet der Explorer aus (Access-based Enumeration).</span></span></label>
+                                </div>
+                            </div>
+
+                            <h3 class="mt-6 border-t border-gray-200 pt-4 font-DINPro-bold text-gray-900 dark:border-gray-700 dark:text-gray-100">Berechtigungen</h3>
+                            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Gruppen der Domäne und ihr Zugriff auf die Freigabe, als <span class="font-mono">DOMÄNE\Gruppe</span> oder SID. Ändern = lesen, schreiben und löschen; Vollzugriff darf zusätzlich Rechte ändern.</p>
+                            <div class="mt-2 space-y-2" data-permissions>
+                                <template x-for="(p, i) in form.permissions" :key="i">
+                                    <div class="flex flex-wrap items-start gap-2">
+                                        <div class="min-w-48 flex-1">
+                                            <input x-model="p.group" :aria-label="'Gruppe ' + (i + 1)" placeholder="MUSTER\Buchhaltung" class="rounded-lg shadow-xs dark:bg-gray-700 dark:text-gray-100 border-gray-300 dark:border-gray-700 focus:border-cerulean-500 focus:ring-cerulean-500 block w-full" :class="(errors[`permissions.${i}.sid`] || errors[`permissions.${i}.name`]) && 'border-red-500'">
+                                            <span class="mt-1 block text-xs text-red-600 dark:text-red-400" x-show="errors[`permissions.${i}.sid`] || errors[`permissions.${i}.name`]" x-text="errors[`permissions.${i}.sid`] || errors[`permissions.${i}.name`]"></span>
+                                        </div>
+                                        <div class="w-40">
+                                            <select x-model="p.access" aria-label="Zugriff" class="w-full rounded-lg border bg-white px-3 py-2 text-base shadow-xs dark:bg-gray-700 text-gray-900 dark:text-gray-100 border-gray-300 dark:border-gray-700"><option value="read">Lesen</option><option value="change">Ändern</option><option value="full">Vollzugriff</option></select>
+                                        </div>
+                                        <button type="button" data-tip="Zeile entfernen" aria-label="Zeile entfernen" x-on:click="form.permissions.splice(i, 1)" class="inline-flex h-10 w-10 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-red-600 dark:text-gray-400 dark:hover:bg-gray-700"><svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="/ui/icons.svg#trash"/></svg></button>
+                                    </div>
+                                </template>
+                                <span class="block text-xs text-red-600 dark:text-red-400" x-show="errors.permissions" x-text="errors.permissions"></span>
+                                <button type="button" x-on:click="form.permissions.push({ group: '', access: 'change' })" class="items-center justify-center gap-1.5 rounded-lg font-DINPro-bold shadow-xs transition-colors inline-flex px-3 py-1.5 text-xs bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 dark:bg-gray-700 dark:text-gray-200 dark:border-gray-600 dark:hover:bg-gray-600"><svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><use href="/ui/icons.svg#plus"/></svg>Gruppe hinzufügen</button>
+                            </div>
+                            <ul class="mt-3 space-y-1 text-xs text-gray-600 dark:text-gray-300" data-fixed-permissions x-show="fixed.length">
+                                <template x-for="p in fixed"><li class="inline-flex w-full items-center gap-1.5"><svg class="h-3 w-3" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="/ui/icons.svg#lock"/></svg><span x-text="`${p.name || p.sid}: ${ACCESS[p.access] || p.access}`"></span><span class="text-gray-400">(immer)</span></li></template>
+                            </ul>
+                            <template x-if="editing !== 'new'">
+                                <label class="mt-2 inline-flex items-start gap-2"><input type="checkbox" x-model="form.propagate" class="mt-0.5 rounded border-gray-300 text-cerulean-600 focus:ring-cerulean-500 dark:border-gray-600 dark:bg-gray-700"><span class="text-sm text-gray-700 dark:text-gray-300">Auch auf alle Unterordner übertragen<span class="block text-xs text-gray-500 dark:text-gray-400">Setzt die geerbten Rechte darunter neu (läuft im Hintergrund). Eigene Rechte einzelner Ordner bleiben.</span></span></label>
+                            </template>
+
+                            <h3 class="mt-6 border-t border-gray-200 pt-4 font-DINPro-bold text-gray-900 dark:border-gray-700 dark:text-gray-100">Papierkorb</h3>
+                            <div class="mt-2 grid grid-cols-1 gap-4 md:grid-cols-3">
+                                <label class="md:col-span-3 inline-flex items-start gap-2"><input type="checkbox" x-model="form.recycle.enabled" class="mt-0.5 rounded border-gray-300 text-cerulean-600 focus:ring-cerulean-500 dark:border-gray-600 dark:bg-gray-700"><span class="text-sm text-gray-700 dark:text-gray-300">Gelöschte Dateien in den Papierkorb</span></label>
+                                <template x-for="[key, label, hint, cls] in [['keep_days', 'Aufbewahren', 'Tage, 1 bis 365', ''], ['max_file_mb', 'Größte Datei', 'MB, 0 = ohne Grenze', ''], ['exclude', 'Nicht aufheben', 'Muster, durch Komma getrennt', 'font-mono']]">
+                                    <div class="flex min-w-0 flex-col">
+                                        <label class="block font-medium text-sm text-gray-900 dark:text-gray-100" x-text="label"></label>
+                                        <input x-model="form.recycle[key]" :aria-label="label" class="rounded-lg shadow-xs dark:bg-gray-700 dark:text-gray-100 border-gray-300 dark:border-gray-700 focus:border-cerulean-500 focus:ring-cerulean-500 mt-1.5 block w-full" :class="[cls, errors['recycle.' + key] && 'border-red-500']">
+                                        <span class="mt-1 block text-xs text-gray-500 dark:text-gray-400" x-text="hint"></span>
+                                        <span class="mt-1 block text-xs text-red-600 dark:text-red-400" x-show="errors['recycle.' + key]" x-text="errors['recycle.' + key]"></span>
+                                    </div>
+                                </template>
+                            </div>
+
+                            <h3 class="mt-6 border-t border-gray-200 pt-4 font-DINPro-bold text-gray-900 dark:border-gray-700 dark:text-gray-100">Vorgängerversionen</h3>
+                            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400" data-snapshot-note>Vorgängerversionen brauchen etwa das Doppelte an Platz.
+                                <span x-show="estimate > 0" x-text="`Für diese Freigabe rechnet PK95 File mit etwa ${fmt.bytes(estimate)} zusätzlich.`"></span>
+                                Benutzer holen ältere Stände selbst zurück: Explorer → Eigenschaften → Vorgängerversionen.</p>
+                            <div class="mt-2 grid grid-cols-1 gap-4 md:grid-cols-3">
+                                <label class="md:col-span-3 inline-flex items-start gap-2"><input type="checkbox" x-model="form.snapshots.enabled" class="mt-0.5 rounded border-gray-300 text-cerulean-600 focus:ring-cerulean-500 dark:border-gray-600 dark:bg-gray-700"><span class="text-sm text-gray-700 dark:text-gray-300">Vorgängerversionen anlegen</span></label>
+                                <div class="flex min-w-0 flex-col md:col-span-2">
+                                    <label class="block font-medium text-sm text-gray-900 dark:text-gray-100" for="sh-times">Uhrzeiten</label>
+                                    <input id="sh-times" x-model="form.snapshots.times" placeholder="07:00, 12:00, 17:00" class="rounded-lg shadow-xs dark:bg-gray-700 dark:text-gray-100 border-gray-300 dark:border-gray-700 focus:border-cerulean-500 focus:ring-cerulean-500 mt-1.5 block w-full font-mono" :class="errors['snapshots.times'] && 'border-red-500'">
+                                    <span class="mt-1 block text-xs text-gray-500 dark:text-gray-400">HH:MM, durch Komma getrennt</span>
+                                    <span class="mt-1 block text-xs text-red-600 dark:text-red-400" x-show="errors['snapshots.times']" x-text="errors['snapshots.times']"></span>
+                                </div>
+                                <div class="flex min-w-0 flex-col">
+                                    <span class="block font-medium text-sm text-gray-900 dark:text-gray-100">Tage</span>
+                                    <div class="mt-2 flex flex-wrap gap-x-3 gap-y-1">
+                                        <template x-for="[d, l] in WEEKDAYS"><label class="inline-flex items-center gap-1 text-sm text-gray-700 dark:text-gray-300"><input type="checkbox" :value="d" x-model.number="form.snapshots.weekdays" class="rounded border-gray-300 text-cerulean-600 focus:ring-cerulean-500 dark:border-gray-600 dark:bg-gray-700"><span x-text="l"></span></label></template>
+                                    </div>
+                                    <span class="mt-1 block text-xs text-red-600 dark:text-red-400" x-show="errors['snapshots.weekdays']" x-text="errors['snapshots.weekdays']"></span>
+                                </div>
+                                <template x-for="[key, label, hint] in [['recent', 'Letzte behalten', '1 bis 100'], ['daily', 'Tägliche behalten', 'Tage, 0 bis 365'], ['weekly', 'Wöchentliche behalten', 'Wochen, 0 bis 104']]">
+                                    <div class="flex min-w-0 flex-col">
+                                        <label class="block font-medium text-sm text-gray-900 dark:text-gray-100" x-text="label"></label>
+                                        <input type="number" min="0" x-model="form.snapshots.keep[key]" :aria-label="label" class="rounded-lg shadow-xs dark:bg-gray-700 dark:text-gray-100 border-gray-300 dark:border-gray-700 focus:border-cerulean-500 focus:ring-cerulean-500 mt-1.5 block w-full" :class="errors['snapshots.keep.' + key] && 'border-red-500'">
+                                        <span class="mt-1 block text-xs text-gray-500 dark:text-gray-400" x-text="hint"></span>
+                                        <span class="mt-1 block text-xs text-red-600 dark:text-red-400" x-show="errors['snapshots.keep.' + key]" x-text="errors['snapshots.keep.' + key]"></span>
+                                    </div>
+                                </template>
+                            </div>
+
+                            <h3 class="mt-6 border-t border-gray-200 pt-4 font-DINPro-bold text-gray-900 dark:border-gray-700 dark:text-gray-100">Kontingent (Warnung)</h3>
+                            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Kein hartes Limit: Der Explorer zeigt die Freigabe mit dieser Größe, PK95 File warnt ab dem Schwellwert. Viele kleine Dateien kommen trotzdem durch.</p>
+                            <div class="mt-2 grid grid-cols-1 gap-4 md:grid-cols-3">
+                                <div class="flex min-w-0 flex-col">
+                                    <label class="block font-medium text-sm text-gray-900 dark:text-gray-100" for="sh-quota">Größe</label>
+                                    <input id="sh-quota" inputmode="decimal" x-model="form.soft_quota.size_gb" placeholder="100" class="rounded-lg shadow-xs dark:bg-gray-700 dark:text-gray-100 border-gray-300 dark:border-gray-700 focus:border-cerulean-500 focus:ring-cerulean-500 mt-1.5 block w-full" :class="errors['soft_quota.size_gb'] && 'border-red-500'">
+                                    <span class="mt-1 block text-xs text-gray-500 dark:text-gray-400">GB, leer = kein Kontingent</span>
+                                    <span class="mt-1 block text-xs text-red-600 dark:text-red-400" x-show="errors['soft_quota.size_gb']" x-text="errors['soft_quota.size_gb']"></span>
+                                </div>
+                                <div class="flex min-w-0 flex-col">
+                                    <label class="block font-medium text-sm text-gray-900 dark:text-gray-100" for="sh-warn">Warnen ab</label>
+                                    <input id="sh-warn" type="number" min="50" max="99" x-model="form.soft_quota.warn_percent" class="rounded-lg shadow-xs dark:bg-gray-700 dark:text-gray-100 border-gray-300 dark:border-gray-700 focus:border-cerulean-500 focus:ring-cerulean-500 mt-1.5 block w-full" :class="errors['soft_quota.warn_percent'] && 'border-red-500'">
+                                    <span class="mt-1 block text-xs text-gray-500 dark:text-gray-400">Prozent, 50 bis 99</span>
+                                    <span class="mt-1 block text-xs text-red-600 dark:text-red-400" x-show="errors['soft_quota.warn_percent']" x-text="errors['soft_quota.warn_percent']"></span>
+                                </div>
+                                <label class="md:col-span-3 inline-flex items-start gap-2"><input type="checkbox" x-model="form.soft_quota.lock_when_exceeded" class="mt-0.5 rounded border-gray-300 text-cerulean-600 focus:ring-cerulean-500 dark:border-gray-600 dark:bg-gray-700"><span class="text-sm text-gray-700 dark:text-gray-300">Bei Überschreitung schreibgeschützt schalten<span class="block text-xs text-gray-500 dark:text-gray-400">Erst die nächste Prüfung der Belegung schaltet um, bis dahin kann die Freigabe weiter wachsen. Danach können Benutzer auch nichts mehr löschen.</span></span></label>
+                            </div>
+                        </div>
+                        <div class="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-gray-200 px-5 py-3 dark:border-gray-700">
+                            <button type="button" x-on:click="requestClose()" class="items-center justify-center gap-1.5 rounded-lg font-DINPro-bold shadow-xs transition-colors inline-flex px-4 py-2 text-sm bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 dark:bg-gray-700 dark:text-gray-200 dark:border-gray-600 dark:hover:bg-gray-600">Abbrechen</button>
+                            <button type="submit" :disabled="saving" class="items-center justify-center gap-1.5 rounded-lg font-DINPro-bold shadow-xs transition-colors disabled:opacity-50 inline-flex px-4 py-2 text-sm bg-cerulean-600 text-white hover:bg-cerulean-700" x-text="editing === 'new' ? 'Anlegen' : 'Speichern'"></button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </template>
+    </div>
+
+    <!-- delete -->
+    <div x-on:pk95-close="deleting = null">
+        <template x-if="deleting !== null">
+            <div class="fixed inset-0 z-[55] flex items-stretch justify-center sm:items-center sm:p-4" x-data="modal({ close: 'delete' })" x-on:keydown.escape.prevent.stop="requestClose()" x-on:keydown.tab="trap($event)" data-modal>
+                <div class="absolute inset-0 bg-gray-900/60 transition-opacity duration-150 dark:bg-black/70" :class="shown ? 'opacity-100' : 'opacity-0'" x-on:click="requestClose()" aria-hidden="true"></div>
+                <div x-ref="panel" role="dialog" aria-modal="true" aria-labelledby="del-title" class="relative flex h-dvh w-full flex-col bg-white shadow-xl transition-opacity duration-150 sm:h-auto sm:max-h-[calc(100dvh-2rem)] sm:rounded-xl sm:border sm:border-gray-200 dark:bg-gray-800 sm:dark:border-gray-700 sm:max-w-md" :class="shown ? 'opacity-100' : 'opacity-0'">
+                    <div class="flex shrink-0 items-start justify-between gap-3 border-b border-gray-200 px-5 py-4 dark:border-gray-700">
+                        <h2 id="del-title" class="min-w-0 text-lg font-CoconPro text-gray-900 dark:text-gray-100" x-text="`Freigabe ${deleting} löschen`"></h2>
+                        <button type="button" x-on:click="requestClose()" aria-label="Schließen" class="-m-1.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-700"><svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="/ui/icons.svg#x"/></svg></button>
+                    </div>
+                    <form class="flex min-h-0 flex-1 flex-col" x-on:submit.prevent="deleteShare()">
+                        <div x-ref="body" class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+                            <p class="text-sm text-gray-600 dark:text-gray-300">Die Freigabe verschwindet vom Dateiserver, verbundene Laufwerke funktionieren nicht mehr. Ohne Häkchen bleiben der Ordner, sein Papierkorb und die Vorgängerversionen erhalten; eine neue Freigabe mit diesem Namen kann sie übernehmen.</p>
+                            <label class="mt-3 inline-flex items-start gap-2"><input type="checkbox" x-model="deleteData" class="mt-0.5 rounded border-gray-300 text-cerulean-600 focus:ring-cerulean-500 dark:border-gray-600 dark:bg-gray-700"><span class="text-sm text-gray-700 dark:text-gray-300">Auch alle Daten löschen<span class="block text-xs text-gray-500 dark:text-gray-400">Ordner, Papierkorb und Vorgängerversionen. Das lässt sich nicht rückgängig machen.</span></span></label>
+                            <template x-if="deleteData">
+                                <div class="mt-3 flex min-w-0 flex-col">
+                                    <label class="block font-medium text-sm text-gray-900 dark:text-gray-100" for="sh-del">Zum Bestätigen den Namen der Freigabe eintippen</label>
+                                    <input id="sh-del" x-model="deleteConfirm" autocomplete="off" class="rounded-lg shadow-xs dark:bg-gray-700 dark:text-gray-100 border-gray-300 dark:border-gray-700 mt-1.5 block w-full font-mono" :class="deleteError && 'border-red-500'">
+                                    <span class="mt-1 block text-xs text-red-600 dark:text-red-400" x-show="deleteError" x-text="deleteError"></span>
+                                </div>
+                            </template>
+                        </div>
+                        <div class="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-gray-200 px-5 py-3 dark:border-gray-700">
+                            <button type="button" x-on:click="requestClose()" class="items-center justify-center gap-1.5 rounded-lg font-DINPro-bold shadow-xs transition-colors inline-flex px-4 py-2 text-sm bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 dark:bg-gray-700 dark:text-gray-200 dark:border-gray-600 dark:hover:bg-gray-600">Abbrechen</button>
+                            <button type="submit" class="items-center justify-center gap-1.5 rounded-lg font-DINPro-bold shadow-xs transition-colors inline-flex px-4 py-2 text-sm bg-red-600 text-white hover:bg-red-700" x-text="deleteData ? 'Mit allen Daten löschen' : 'Freigabe entfernen'"></button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </template>
+    </div>
+
+    <!-- snapshots of one share -->
+    <div x-on:pk95-close="snapshotsFor = null">
+        <template x-if="snapshotsFor !== null">
+            <div class="fixed inset-0 z-[55] flex items-stretch justify-center sm:items-center sm:p-4" x-data="modal({ close: 'snapshots' })" x-on:keydown.escape.prevent.stop="requestClose()" x-on:keydown.tab="trap($event)" data-modal>
+                <div class="absolute inset-0 bg-gray-900/60 transition-opacity duration-150 dark:bg-black/70" :class="shown ? 'opacity-100' : 'opacity-0'" x-on:click="requestClose()" aria-hidden="true"></div>
+                <div x-ref="panel" role="dialog" aria-modal="true" aria-labelledby="snap-title" class="relative flex h-dvh w-full flex-col bg-white shadow-xl transition-opacity duration-150 sm:h-auto sm:max-h-[calc(100dvh-2rem)] sm:rounded-xl sm:border sm:border-gray-200 dark:bg-gray-800 sm:dark:border-gray-700 sm:max-w-xl" :class="shown ? 'opacity-100' : 'opacity-0'">
+                    <div class="flex shrink-0 items-start justify-between gap-3 border-b border-gray-200 px-5 py-4 dark:border-gray-700">
+                        <h2 id="snap-title" class="min-w-0 text-lg font-CoconPro text-gray-900 dark:text-gray-100" x-text="'Vorgängerversionen von ' + snapshotsFor"></h2>
+                        <button type="button" x-on:click="requestClose()" aria-label="Schließen" class="-m-1.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-700"><svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="/ui/icons.svg#x"/></svg></button>
+                    </div>
+                    <div x-ref="body" class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <p class="text-sm text-gray-600 dark:text-gray-300" data-restore-hint>Wiederherstellen über Windows-Explorer → Vorgängerversionen <span class="text-gray-500 dark:text-gray-400">(Rechtsklick auf die Datei oder den Ordner → Eigenschaften).</span></p>
+                            <button type="button" x-show="!snapshots || snapshots.backend !== 'zfs-host'" x-on:click="snapshotNow()" data-snapshot-now class="items-center justify-center gap-1.5 rounded-lg font-DINPro-bold shadow-xs transition-colors inline-flex px-3 py-1.5 text-xs bg-cerulean-600 text-white hover:bg-cerulean-700">Jetzt sichern</button>
+                        </div>
+                        <p x-show="snapshotsError" class="mt-3 text-sm text-amber-800 dark:text-amber-300" x-text="snapshotsError"></p>
+                        <p x-show="snapshots && !(snapshots.items || []).length" class="mt-3 text-sm text-gray-500 dark:text-gray-400">Noch keine Vorgängerversionen.</p>
+                        <div class="mt-3 overflow-x-auto" x-show="snapshots && (snapshots.items || []).length">
+                            <table class="w-full text-left text-sm" data-snapshots>
+                                <thead class="border-b border-gray-200 text-xs uppercase tracking-wide text-gray-500 dark:border-gray-700 dark:text-gray-400">
+                                    <tr><th class="px-2 py-2">Stand</th><th class="hidden px-2 py-2 sm:table-cell">Dateien</th><th class="px-2 py-2">Eigener Platz</th><th class="hidden px-2 py-2 md:table-cell">Behalten als</th><th class="px-2 py-2"><span class="sr-only">Aktionen</span></th></tr>
+                                </thead>
+                                <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
+                                    <template x-for="s in (snapshots ? snapshots.items : [])" :key="s.id">
+                                        <tr>
+                                            <td class="px-2 py-2 align-top"><span x-text="fmt.when(s.created_at)"></span><span x-show="s.manual" class="inline-flex items-center rounded px-1.5 py-0.5 text-xs font-medium ml-1" :class="TONES.gray">von Hand</span></td>
+                                            <td class="hidden px-2 py-2 align-top tabular-nums sm:table-cell" x-text="fmt.int(s.files)"></td>
+                                            <td class="px-2 py-2 align-top tabular-nums" x-text="fmt.bytes(s.unique_bytes || 0)"></td>
+                                            <td class="hidden px-2 py-2 align-top text-gray-600 md:table-cell dark:text-gray-300" x-text="keptBy(s)"></td>
+                                            <td class="px-2 py-2 text-right align-top"><button type="button" data-tip="Vorgängerversion löschen" aria-label="Vorgängerversion löschen" x-on:click="deleteSnapshot(s)" class="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-red-600 dark:text-gray-400 dark:hover:bg-gray-700"><svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="/ui/icons.svg#trash"/></svg></button></td>
+                                        </tr>
+                                    </template>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </template>
+    </div>
+</div>

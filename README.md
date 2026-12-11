@@ -83,7 +83,7 @@ IPSet `ipfilter-net0`. Mehr dazu: [PK95 Core → LXC einrichten](https://github.
 
 ## Eigenständig installieren (ohne Core)
 
-Ohne Core gibt es **keine eigene Oberfläche**: Einrichten und Verwalten laufen über die JSON-API, beschrieben in
+Ohne Core verwaltest du den Dateiserver über die eigene Weboberfläche (siehe [Eigenständig mit Oberfläche](#eigenständig-mit-oberfläche)) oder direkt über die JSON-API, beschrieben in
 [docs/api.md](docs/api.md). Freigaben verbinden Windows- und Mac-Rechner danach ganz normal.
 
 Voraussetzungen:
@@ -105,7 +105,7 @@ Voraussetzungen:
 ```yaml
 services:
   file:
-    image: ghcr.io/philippkuhlmann/pk95-file:1.1.0
+    image: ghcr.io/philippkuhlmann/pk95-file:1.2.0
     container_name: pk95-file
     restart: unless-stopped
     network_mode: host
@@ -169,11 +169,59 @@ Sicherung: `docker compose stop`, dann die drei Volumes und den Datenordner mit 
 (z. B. `tar --xattrs` oder `rsync -aHAX`), danach `docker compose start`. Eine Sicherung des Maschinenkontos, die
 älter als sieben Tage ist, braucht nach dem Zurückspielen einen neuen Beitritt (`POST /api/join`).
 
+## Eigenständig mit Oberfläche
+
+Ab Version 1.2.0 bringt PK95 File eine eigene Weboberfläche im Design von PK95 Core mit: dieselben Seiten
+*Dateiserver*, *Freigaben* und *Sitzungen*, mit Einrichtung, Rechten, Papierkorb, Vorgängerversionen und Kontingent.
+Sie ist **nur aktiv, wenn ein Passwort gesetzt ist**; ohne die Variablen bleibt alles wie oben (unter Core setzt sie
+niemand).
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/ui-server-dark.png">
+  <img alt="PK95 File: eigene Weboberfläche, Seite Dateiserver" src="docs/screenshots/ui-server-light.png">
+</picture>
+
+```bash
+docker run -d --name pk95-file --restart unless-stopped --network host --cap-add NET_ADMIN --cap-add NET_RAW \
+  -e PK95_UI_USER=admin -e PK95_UI_PASSWORD='ein-langes-passwort' -e TZ=Europe/Berlin \
+  -v file_samba:/var/lib/samba -v file_config:/etc/samba -v file_data:/var/lib/pk95file \
+  -v /srv/pk95/files:/srv/files \
+  ghcr.io/philippkuhlmann/pk95-file:1.2.0
+```
+
+Oder in der `compose.yaml` von oben unter `environment:` ergänzen:
+
+```yaml
+      PK95_UI_USER: admin
+      PK95_UI_PASSWORD: ein-langes-passwort        # oder PK95_UI_PASSWORD_HASH (bcrypt)
+```
+
+Dann `http://<Host>:8445/` öffnen und anmelden. Die Seite *Dateiserver* führt durch die Einrichtung: Domäne,
+Domänencontroller, Adresse und Beitritt, mit den Beitrittsdaten von PK95 AD oder einem Admin-Kennwort.
+Gruppen trägst du in den Freigaben als `DOMÄNE\Gruppe` ein.
+
+- Statt des Passworts im Klartext geht ein bcrypt-Hash:
+  `python3 -c 'import bcrypt; print(bcrypt.hashpw(b"ein-langes-passwort", bcrypt.gensalt()).decode())'`
+  (in Compose jedes `$` als `$$` schreiben).
+- Die Sitzung ist ein Cookie (`HttpOnly`, `SameSite=Strict`), jede Änderung braucht das CSRF-Token der Sitzung. Nach
+  fünf Fehlversuchen in zehn Minuten sperrt die Anmeldung diese Adresse für den Rest der zehn Minuten.
+- Die Oberfläche läuft auf Port 8445 ohne TLS. Aus dem Netz nur hinter einem Reverse Proxy mit HTTPS erreichbar
+  machen; sendet er `X-Forwarded-Proto: https`, bekommt das Cookie zusätzlich `Secure`.
+- Der API-Token (`PK95FILE_TOKEN`) funktioniert daneben weiter und kommt nie in den Browser.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/ui-shares-dark.png">
+  <img alt="PK95 File: eigene Weboberfläche, Seite Freigaben" src="docs/screenshots/ui-shares-light.png">
+</picture>
+
 ## Konfiguration
 
 | Variable | Standard | Bedeutung |
 |---|---|---|
 | `PK95FILE_TOKEN` | – | Bearer-Token der API ohne Core, mindestens 32 Zeichen |
+| `PK95_UI_PASSWORD` | – | schaltet die eigene Weboberfläche ein: Passwort der Anmeldung |
+| `PK95_UI_PASSWORD_HASH` | – | statt `PK95_UI_PASSWORD`: bcrypt-Hash des Passworts |
+| `PK95_UI_USER` | `admin` | Benutzername der Anmeldung |
 | `PK95FILE_DEFAULT_IP` | – | Adresse, die die Einrichtung vorschlägt; ohne Wert sucht die App eine freie Adresse nach der des Hosts |
 | `PK95FILE_LISTEN` | `0.0.0.0:8445` | Adresse und Port der API |
 | `PK95FILE_DATA_ROOT` | `/srv/files` | Datenordner im Container |
