@@ -53,6 +53,11 @@ The same as PK95 AD:
 **Standalone**: `Authorization: Bearer <PK95FILE_TOKEN>` (at least 32 chars); without `PK95FILE_TOKEN` only
 `/core/health` answers.
 
+**Web interface session (new in 1.2.0, standalone only)**: with `PK95_UI_PASSWORD` or `PK95_UI_PASSWORD_HASH` set,
+`/api/*` also accepts the session cookie of the app's own web interface instead of the token; requests other than
+`GET`/`HEAD` then need the session's CSRF token in `X-CSRF-Token` (`403` otherwise). The token keeps working
+unchanged, and without these variables nothing differs.
+
 ## Core protocol routes
 
 - `GET /core/health` → `200 {"ok": true, "version": "1.0.0", "state": "ready"}` as soon as the API serves requests,

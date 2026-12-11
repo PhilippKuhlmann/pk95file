@@ -9,6 +9,7 @@ import threading
 
 from . import VERSION, config, httpapi, routes
 from .app import App
+from .web import WebUi
 
 log = logging.getLogger("pk95file")
 
@@ -22,7 +23,10 @@ def main() -> int:
                     httpapi.MIN_TOKEN)
     app = App(cfg)
     app.boot()
-    server = httpapi.serve(cfg.listen_host, cfg.listen_port, routes.build(app), cfg.token, cfg.core_mode)
+    ui = WebUi()
+    if ui.enabled:
+        log.info("web interface on (user %s)", ui.user)
+    server = httpapi.serve(cfg.listen_host, cfg.listen_port, routes.build(app, ui), cfg.token, cfg.core_mode, ui)
 
     def stop(signum, _frame):
         log.info("signal %s, shutting down", signum)

@@ -1,0 +1,339 @@
+<div x-data="fileServer">
+    <div class="flex flex-wrap w-full items-center justify-between gap-3 px-3 pt-4 pb-1">
+        <div class="flex min-w-0 flex-col">
+            <h1 class="flex flex-wrap items-center gap-3 text-2xl font-CoconPro text-gray-900 dark:text-gray-100">Dateiserver</h1>
+            <div class="mt-0.5 text-sm text-gray-500 dark:text-gray-400" x-text="loaded ? sub : ''"></div>
+        </div>
+    </div>
+
+    <template x-if="loadError">
+        <div class="flex flex-wrap items-center justify-between gap-3 p-4 shadow-xs transition rounded-xl border border-amber-300 bg-amber-50 dark:border-amber-700/60 dark:bg-amber-900/20 m-3">
+            <div class="min-w-0 flex-1"><div class="font-DINPro-bold text-amber-900 dark:text-amber-200">PK95 File antwortet nicht</div>
+                <div class="text-sm text-amber-800 dark:text-amber-300" x-text="loadError"></div></div>
+        </div>
+    </template>
+
+    <!-- setup: the server is not in the domain yet (standalone: domain data and join data are entered here) -->
+    <template x-if="loaded && !loadError && state !== 'ready'">
+        <div class="rounded-xl border border-gray-200 bg-white shadow-xs dark:border-gray-700 dark:bg-gray-800 p-5 m-3 max-w-3xl" data-setup>
+            <div class="text-lg font-CoconPro text-gray-900 dark:text-gray-100">Dateiserver einrichten</div>
+            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                PK95 File tritt einer Active-Directory-Domäne als Dateiserver bei. Mit PK95 AD geht das ohne Administrator-Kennwort:
+                Dort legst du das Computerkonto an (<span class="font-mono">POST /api/computers/odj</span>) und fügst die Beitrittsdaten hier ein.
+                Der Server bekommt eine eigene IP-Adresse im LAN.
+            </p>
+            <template x-if="state === 'joining'">
+                <div class="mt-4 flex items-center gap-2 text-sm text-cerulean-700 dark:text-cerulean-300" data-setup-running>
+                    <span class="h-2 w-2 animate-pulse rounded-full bg-cerulean-500"></span>Der Dateiserver tritt der Domäne bei (etwa 10 bis 30 Sekunden) …
+                </div>
+            </template>
+            <template x-if="state !== 'joining'">
+                <div>
+                    <template x-if="state === 'failed'">
+                        <div class="flex flex-wrap items-center justify-between gap-3 p-4 shadow-xs transition rounded-xl border border-amber-300 bg-amber-50 dark:border-amber-700/60 dark:bg-amber-900/20 mt-4" data-setup-failed>
+                            <div class="min-w-0 flex-1"><div class="font-DINPro-bold text-amber-900 dark:text-amber-200">Der Beitritt ist fehlgeschlagen</div>
+                                <div class="text-sm text-amber-800 dark:text-amber-300"><span x-text="setup.error || 'Ohne Fehlermeldung.'"></span> Prüfe die Angaben und starte erneut; die halbe Einrichtung wird vorher entfernt, die Daten bleiben.</div></div>
+                        </div>
+                    </template>
+                    <div class="mt-4 rounded-lg border border-gray-200 p-3 text-sm dark:border-gray-700" data-storage-check>
+                        <div class="font-medium text-gray-900 dark:text-gray-100">Datenordner <span class="font-mono text-gray-600 dark:text-gray-300" x-text="storage.path || '/srv/files'"></span></div>
+                        <div class="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-gray-700 dark:text-gray-300">
+                            <span>Dateisystem <span class="font-mono" x-text="storage.fs_type || '–'"></span></span>
+                            <span x-text="`${fmt.bytes(storage.free_bytes)} frei von ${fmt.bytes(storage.total_bytes)}`"></span>
+                            <span :class="storage.xattr ? 'text-green-700 dark:text-green-300' : 'text-rose-700 dark:text-rose-300'" x-text="'Attribute (ACLs) ' + (storage.xattr ? 'ja' : 'nein')"></span>
+                            <span :class="storage.hardlinks ? 'text-green-700 dark:text-green-300' : 'text-rose-700 dark:text-rose-300'" x-text="'Hardlinks ' + (storage.hardlinks ? 'ja' : 'nein')"></span>
+                            <span x-show="storage.on_system_disk" class="text-rose-700 dark:text-rose-300">auf der Systemplatte</span>
+                        </div>
+                        <template x-for="p in (storage.problems || [])"><p class="mt-1 text-rose-700 dark:text-rose-300" data-storage-problem x-text="p"></p></template>
+                        <template x-for="w in (storage.warnings || [])"><p class="mt-1 text-amber-800 dark:text-amber-300" data-storage-warning x-text="w"></p></template>
+                    </div>
+                    <form x-on:submit.prevent="startSetup()" class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        <div class="flex min-w-0 flex-col">
+                            <label class="block font-medium text-sm text-gray-900 dark:text-gray-100" for="fs-realm">Domäne<span class="ml-0.5 text-red-500" aria-hidden="true">*</span></label>
+                            <input id="fs-realm" x-model="form.realm" placeholder="ad.example.com" class="rounded-lg shadow-xs dark:bg-gray-700 dark:text-gray-100 border-gray-300 dark:border-gray-700 focus:border-cerulean-500 focus:ring-cerulean-500 mt-1.5 block w-full font-mono" :class="errors.realm && 'border-red-500'">
+                            <span class="mt-1 block text-xs text-red-600 dark:text-red-400" x-show="errors.realm" x-text="errors.realm"></span>
+                        </div>
+                        <div class="flex min-w-0 flex-col">
+                            <label class="block font-medium text-sm text-gray-900 dark:text-gray-100" for="fs-wg">NetBIOS-Name der Domäne<span class="ml-0.5 text-red-500" aria-hidden="true">*</span></label>
+                            <input id="fs-wg" x-model="form.workgroup" placeholder="EXAMPLE" maxlength="15" class="rounded-lg shadow-xs dark:bg-gray-700 dark:text-gray-100 border-gray-300 dark:border-gray-700 focus:border-cerulean-500 focus:ring-cerulean-500 mt-1.5 block w-full font-mono" :class="errors.workgroup && 'border-red-500'">
+                            <span class="mt-1 block text-xs text-red-600 dark:text-red-400" x-show="errors.workgroup" x-text="errors.workgroup"></span>
+                        </div>
+                        <div class="flex min-w-0 flex-col">
+                            <label class="block font-medium text-sm text-gray-900 dark:text-gray-100" for="fs-dch">Domänencontroller<span class="ml-0.5 text-red-500" aria-hidden="true">*</span></label>
+                            <input id="fs-dch" x-model="form.dc_hostname" placeholder="dc1" class="rounded-lg shadow-xs dark:bg-gray-700 dark:text-gray-100 border-gray-300 dark:border-gray-700 focus:border-cerulean-500 focus:ring-cerulean-500 mt-1.5 block w-full font-mono" :class="errors['dc.hostname'] && 'border-red-500'">
+                            <span class="mt-1 block text-xs text-gray-500 dark:text-gray-400">Kurzer Name, ohne Domäne.</span>
+                            <span class="mt-1 block text-xs text-red-600 dark:text-red-400" x-show="errors['dc.hostname']" x-text="errors['dc.hostname']"></span>
+                        </div>
+                        <div class="flex min-w-0 flex-col">
+                            <label class="block font-medium text-sm text-gray-900 dark:text-gray-100" for="fs-dcip">IP-Adresse des Domänencontrollers<span class="ml-0.5 text-red-500" aria-hidden="true">*</span></label>
+                            <input id="fs-dcip" x-model="form.dc_ip" placeholder="192.0.2.10" class="rounded-lg shadow-xs dark:bg-gray-700 dark:text-gray-100 border-gray-300 dark:border-gray-700 focus:border-cerulean-500 focus:ring-cerulean-500 mt-1.5 block w-full font-mono" :class="errors['dc.ip'] && 'border-red-500'">
+                            <span class="mt-1 block text-xs text-red-600 dark:text-red-400" x-show="errors['dc.ip']" x-text="errors['dc.ip']"></span>
+                        </div>
+                        <div class="flex min-w-0 flex-col">
+                            <label class="block font-medium text-sm text-gray-900 dark:text-gray-100" for="fs-host">Servername</label>
+                            <input id="fs-host" x-model="form.hostname" maxlength="15" class="rounded-lg shadow-xs dark:bg-gray-700 dark:text-gray-100 border-gray-300 dark:border-gray-700 focus:border-cerulean-500 focus:ring-cerulean-500 mt-1.5 block w-full font-mono" :class="errors.hostname && 'border-red-500'">
+                            <span class="mt-1 block text-xs text-gray-500 dark:text-gray-400" x-text="'Bis 15 Zeichen. Die Freigaben heißen dann \\\\' + fqdn + '\\…'"></span>
+                            <span class="mt-1 block text-xs text-red-600 dark:text-red-400" x-show="errors.hostname" x-text="errors.hostname"></span>
+                        </div>
+                        <div class="flex min-w-0 flex-col">
+                            <label class="block font-medium text-sm text-gray-900 dark:text-gray-100" for="fs-ipmode">Adresse</label>
+                            <select id="fs-ipmode" x-model="form.ip_mode" x-on:change="modeChanged()" class="w-full rounded-lg border bg-white px-3 py-2 text-base shadow-xs dark:bg-gray-700 text-gray-900 dark:text-gray-100 border-gray-300 dark:border-gray-700 focus:border-cerulean-500 focus:ring-cerulean-500 mt-1.5">
+                                <option value="managed">PK95 File legt die Adresse selbst an (empfohlen)</option>
+                                <option value="existing">Adresse ist auf dem Host schon eingerichtet</option>
+                            </select>
+                        </div>
+                        <div class="flex min-w-0 flex-col sm:col-span-2">
+                            <label class="block font-medium text-sm text-gray-900 dark:text-gray-100" for="fs-ip">IP-Adresse des Dateiservers</label>
+                            <div class="mt-1.5 flex flex-wrap gap-2">
+                                <template x-if="form.ip_mode === 'existing'">
+                                    <select id="fs-ip" x-model="form.ip" class="rounded-lg border bg-white px-3 py-2 text-base shadow-xs dark:bg-gray-700 text-gray-900 dark:text-gray-100 border-gray-300 dark:border-gray-700 w-full font-mono sm:w-60">
+                                        <template x-for="ip in existingIps"><option :value="ip" x-text="ip"></option></template>
+                                        <option value="" x-show="!existingIps.length">Keine weitere Adresse auf dem Host</option>
+                                    </select>
+                                </template>
+                                <template x-if="form.ip_mode !== 'existing'">
+                                    <input id="fs-ip" x-model="form.ip" x-on:input="ipCheck = null" placeholder="192.0.2.20" class="rounded-lg shadow-xs dark:bg-gray-700 dark:text-gray-100 border-gray-300 dark:border-gray-700 focus:border-cerulean-500 focus:ring-cerulean-500 w-full font-mono sm:w-60" :class="errors.ip && 'border-red-500'">
+                                </template>
+                                <button type="button" x-on:click="checkIp()" data-ip-check class="items-center justify-center gap-1.5 rounded-lg font-DINPro-bold shadow-xs transition-colors focus:outline-hidden focus:ring-2 focus:ring-offset-2 disabled:opacity-50 dark:focus:ring-offset-gray-800 inline-flex px-4 py-2 text-sm bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 focus:ring-cerulean-500 dark:bg-gray-700 dark:text-gray-200 dark:border-gray-600 dark:hover:bg-gray-600">IP prüfen</button>
+                            </div>
+                            <p x-show="ipCheck" class="mt-1 text-sm" :class="ipCheck && ipCheck.ok ? 'text-green-700 dark:text-green-300' : 'text-rose-700 dark:text-rose-300'"
+                                x-text="ipCheck ? (ipCheck.message || (ipCheck.ok ? `Die Adresse ${ipCheck.ip} ist frei.` : '')) : ''"></p>
+                            <span class="mt-1 block text-xs text-red-600 dark:text-red-400" x-show="errors.ip" x-text="errors.ip"></span>
+                            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400" data-ip-source>
+                                <span x-text="form.ip_mode === 'existing' ? 'Eine Adresse, die auf dem Host schon eingerichtet ist.'
+                                    : defaults.ip_source === 'env' ? 'Vorschlag aus PK95FILE_DEFAULT_IP.'
+                                    : defaults.ip_source === 'probe' ? 'Vorschlag: die erste freie Adresse nach der des Hosts. Sie muss außerhalb des DHCP-Bereichs des Routers liegen.'
+                                    : 'Keine freie Adresse gefunden. Trage eine Adresse außerhalb des DHCP-Bereichs ein.'"></span>
+                                <span x-show="defaults.subnet" x-text="` Netz ${defaults.subnet}${defaults.interface ? ' auf ' + defaults.interface : ''}.`"></span>
+                            </p>
+                        </div>
+                        <div class="flex min-w-0 flex-col sm:col-span-2">
+                            <label class="block font-medium text-sm text-gray-900 dark:text-gray-100" for="fs-join">Beitritt</label>
+                            <select id="fs-join" x-model="form.join" class="w-full rounded-lg border bg-white px-3 py-2 text-base shadow-xs dark:bg-gray-700 text-gray-900 dark:text-gray-100 border-gray-300 dark:border-gray-700 focus:border-cerulean-500 focus:ring-cerulean-500 mt-1.5">
+                                <option value="odj">Mit Beitrittsdaten von PK95 AD (ohne Kennwort, empfohlen)</option>
+                                <option value="password">Mit Admin-Kennwort</option>
+                            </select>
+                        </div>
+                        <template x-if="form.join === 'odj'">
+                            <div class="flex min-w-0 flex-col sm:col-span-2">
+                                <label class="block font-medium text-sm text-gray-900 dark:text-gray-100" for="fs-odj">Beitrittsdaten (odj)</label>
+                                <textarea id="fs-odj" x-model="form.odj" rows="3" spellcheck="false" autocomplete="off" class="w-full min-w-0 resize-y font-mono text-xs leading-relaxed rounded-lg shadow-xs dark:bg-gray-700 dark:text-gray-100 border-gray-300 dark:border-gray-700 focus:border-cerulean-500 focus:ring-cerulean-500 mt-1.5 block" :class="errors.odj && 'border-red-500'"></textarea>
+                                <span class="mt-1 block text-xs text-gray-500 dark:text-gray-400">Das Feld „odj“ aus der Antwort von PK95 AD. Es enthält das Kennwort des Computerkontos und wird nicht gespeichert.</span>
+                                <span class="mt-1 block text-xs text-red-600 dark:text-red-400" x-show="errors.odj" x-text="errors.odj"></span>
+                            </div>
+                        </template>
+                        <template x-if="form.join === 'password'">
+                            <div class="grid grid-cols-1 gap-4 sm:col-span-2 sm:grid-cols-2">
+                                <div class="flex min-w-0 flex-col">
+                                    <label class="block font-medium text-sm text-gray-900 dark:text-gray-100" for="fs-ju">Benutzer</label>
+                                    <input id="fs-ju" x-model="form.join_user" placeholder="Administrator" autocomplete="off" class="rounded-lg shadow-xs dark:bg-gray-700 dark:text-gray-100 border-gray-300 dark:border-gray-700 focus:border-cerulean-500 focus:ring-cerulean-500 mt-1.5 block w-full" :class="errors.join_user && 'border-red-500'">
+                                    <span class="mt-1 block text-xs text-red-600 dark:text-red-400" x-show="errors.join_user" x-text="errors.join_user"></span>
+                                </div>
+                                <div class="flex min-w-0 flex-col">
+                                    <label class="block font-medium text-sm text-gray-900 dark:text-gray-100" for="fs-jp">Kennwort</label>
+                                    <input id="fs-jp" type="password" x-model="form.join_password" autocomplete="new-password" class="rounded-lg shadow-xs dark:bg-gray-700 dark:text-gray-100 border-gray-300 dark:border-gray-700 focus:border-cerulean-500 focus:ring-cerulean-500 mt-1.5 block w-full" :class="errors.join_password && 'border-red-500'">
+                                    <span class="mt-1 block text-xs text-gray-500 dark:text-gray-400">Wird nur für den Beitritt benutzt und nicht gespeichert.</span>
+                                    <span class="mt-1 block text-xs text-red-600 dark:text-red-400" x-show="errors.join_password" x-text="errors.join_password"></span>
+                                </div>
+                            </div>
+                        </template>
+                        <template x-if="storage.on_system_disk">
+                            <div class="sm:col-span-2">
+                                <label class="mt-1 inline-flex items-start gap-2">
+                                    <input type="checkbox" x-model="form.allow_system_disk" class="mt-0.5 rounded border-gray-300 text-cerulean-600 focus:ring-cerulean-500 dark:border-gray-600 dark:bg-gray-700">
+                                    <span class="text-sm text-gray-700 dark:text-gray-300">Trotzdem auf der Systemplatte ablegen
+                                        <span class="block text-xs text-gray-500 dark:text-gray-400">Nur zum Ausprobieren: Die Daten liegen dann auf derselben Platte wie die Docker-Volumes.</span></span>
+                                </label>
+                                <span class="mt-1 block text-xs text-red-600 dark:text-red-400" x-show="errors.allow_system_disk" x-text="errors.allow_system_disk"></span>
+                            </div>
+                        </template>
+                        <div class="flex justify-end sm:col-span-2">
+                            <button type="submit" :disabled="starting || (storage.problems || []).filter((p) => !/Systemplatte/.test(p) || !form.allow_system_disk).length > 0" data-start-setup
+                                class="items-center justify-center gap-1.5 rounded-lg font-DINPro-bold shadow-xs transition-colors focus:outline-hidden focus:ring-2 focus:ring-offset-2 disabled:opacity-50 dark:focus:ring-offset-gray-800 inline-flex px-4 py-2 text-sm bg-cerulean-600 text-white hover:bg-cerulean-700 focus:ring-cerulean-500"
+                                x-text="state === 'failed' ? 'Erneut einrichten' : 'Dateiserver einrichten'"></button>
+                        </div>
+                    </form>
+                </div>
+            </template>
+            <template x-if="(setup.log || []).length">
+                <details class="mt-4" :open="state === 'joining'">
+                    <summary class="cursor-pointer text-sm text-cerulean-700 dark:text-cerulean-300">Protokoll der Einrichtung</summary>
+                    <pre class="mt-2 max-h-72 overflow-auto rounded-lg bg-gray-900 p-3 text-xs text-gray-100" data-setup-log x-text="(setup.log || []).join('\n')"></pre>
+                </details>
+            </template>
+        </div>
+    </template>
+
+    <!-- ready: storage, figures, warnings, services, settings -->
+    <template x-if="loaded && !loadError && state === 'ready'">
+        <div>
+            <template x-if="dashboard">
+                <div>
+                    <div class="rounded-xl border border-gray-200 bg-white shadow-xs dark:border-gray-700 dark:bg-gray-800 p-5 m-3" data-storage>
+                        <div class="flex flex-wrap items-baseline justify-between gap-2">
+                            <div class="font-DINPro-bold text-gray-900 dark:text-gray-100">Speicherplatz</div>
+                            <div class="text-sm" :class="bar.freeText" data-storage-free x-text="`${fmt.bytes(bar.storage.free_bytes || 0)} frei von ${fmt.bytes(bar.storage.total_bytes || 0)} (${bar.freePercent} %)`"></div>
+                        </div>
+                        <div class="mt-3 flex h-4 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-gray-700" role="img" data-storage-bar
+                            :aria-label="'Belegung: ' + bar.segments.map((s) => `${s.label} ${fmt.bytes(s.bytes)}`).join(', ')">
+                            <template x-for="seg in bar.segments"><span x-show="seg.percent > 0" class="h-full" :class="seg.cls" :style="`width: ${seg.percent.toFixed(2)}%`" :data-tip="`${seg.label}: ${fmt.bytes(seg.bytes)}`"></span></template>
+                        </div>
+                        <ul class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-600 dark:text-gray-300">
+                            <template x-for="seg in bar.segments.filter((s) => s.key !== 'other' || s.bytes > 0)">
+                                <li class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-sm" :class="seg.cls"></span><span x-text="`${seg.label} ${fmt.bytes(seg.bytes)}`"></span></li>
+                            </template>
+                        </ul>
+                        <p x-show="bar.storage.scanned_at" class="mt-1 text-xs text-gray-500 dark:text-gray-400" x-text="`Belegung der Freigaben vom ${fmt.when(bar.storage.scanned_at)}, freier Platz aktuell.`"></p>
+                    </div>
+                    <div class="m-3 grid grid-cols-2 gap-3 md:grid-cols-4">
+                        <a href="/freigaben" class="rounded-xl border border-gray-200 bg-white p-4 shadow-xs dark:border-gray-700 dark:bg-gray-800 hover:border-cerulean-300"><div class="text-xs text-gray-500 dark:text-gray-400">Freigaben</div><div class="text-xl font-DINPro-bold text-gray-900 dark:text-gray-100" x-text="dashboard.shares || 0"></div></a>
+                        <a href="/sitzungen" class="rounded-xl border border-gray-200 bg-white p-4 shadow-xs dark:border-gray-700 dark:bg-gray-800 hover:border-cerulean-300"><div class="text-xs text-gray-500 dark:text-gray-400">Sitzungen</div><div class="text-xl font-DINPro-bold text-gray-900 dark:text-gray-100" x-text="dashboard.sessions || 0"></div></a>
+                        <a href="/sitzungen" class="rounded-xl border border-gray-200 bg-white p-4 shadow-xs dark:border-gray-700 dark:bg-gray-800 hover:border-cerulean-300"><div class="text-xs text-gray-500 dark:text-gray-400">Offene Dateien</div><div class="text-xl font-DINPro-bold text-gray-900 dark:text-gray-100" x-text="dashboard.open_files || 0"></div></a>
+                        <div class="rounded-xl border border-gray-200 bg-white p-4 shadow-xs dark:border-gray-700 dark:bg-gray-800" data-snapshots-status>
+                            <div class="text-xs text-gray-500 dark:text-gray-400">Vorgängerversionen</div>
+                            <div class="text-xl font-DINPro-bold text-gray-900 dark:text-gray-100" x-text="dashboard.snapshots.count || 0"></div>
+                            <div class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                                <span x-show="dashboard.snapshots.last_run_at" x-text="`Zuletzt ${fmt.when(dashboard.snapshots.last_run_at)}`"></span>
+                                <span x-show="dashboard.snapshots.last_run_at && !dashboard.snapshots.last_ok" class="font-medium text-rose-700 dark:text-rose-300">(fehlgeschlagen)</span>
+                                <span x-show="!dashboard.snapshots.last_run_at">Noch keine erstellt</span>
+                                <span x-show="dashboard.snapshots.next_run_at" class="block" x-text="`Nächste ${fmt.when(dashboard.snapshots.next_run_at)}`"></span>
+                            </div>
+                        </div>
+                    </div>
+                    <template x-if="(dashboard.warnings || []).length">
+                        <div class="rounded-xl border border-gray-200 bg-white shadow-xs dark:border-gray-700 dark:bg-gray-800 p-5 m-3" data-file-warnings>
+                            <div class="font-DINPro-bold text-gray-900 dark:text-gray-100">Warnungen</div>
+                            <ul class="mt-2 space-y-1.5 text-sm">
+                                <template x-for="w in dashboard.warnings">
+                                    <li class="flex items-start gap-2" :class="w.level === 'critical' ? 'text-rose-700 dark:text-rose-300' : 'text-amber-800 dark:text-amber-300'">
+                                        <svg class="mt-0.5 h-4 w-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="/ui/icons.svg#warn"/></svg><span x-text="w.message"></span>
+                                    </li>
+                                </template>
+                            </ul>
+                        </div>
+                    </template>
+                </div>
+            </template>
+
+            <template x-if="status">
+                <div class="rounded-xl border border-gray-200 bg-white shadow-xs dark:border-gray-700 dark:bg-gray-800 p-5 m-3" data-status>
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="font-DINPro-bold text-gray-900 dark:text-gray-100">Dienste</div>
+                        <button type="button" data-rejoin x-on:click="rejoinOpen = true; rejoinErrors = {}"
+                            class="items-center justify-center gap-1.5 rounded-lg font-DINPro-bold shadow-xs transition-colors focus:outline-hidden focus:ring-2 focus:ring-offset-2 disabled:opacity-50 dark:focus:ring-offset-gray-800 inline-flex px-3 py-1.5 text-xs bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 focus:ring-cerulean-500 dark:bg-gray-700 dark:text-gray-200 dark:border-gray-600 dark:hover:bg-gray-600">
+                            <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="/ui/icons.svg#refresh"/></svg>Neu beitreten
+                        </button>
+                    </div>
+                    <div class="mt-2 flex flex-wrap gap-x-5 gap-y-2 text-sm">
+                        <template x-for="[key, name] in [['smbd', 'Samba (smbd)'], ['winbindd', 'Winbind']]">
+                            <span><span x-text="name + ': '"></span><span class="font-medium" :class="status[key].state === 'running' ? 'text-green-700 dark:text-green-300' : 'text-rose-700 dark:text-rose-300'" x-text="SERVICE_STATES[status[key].state] || status[key].state || '–'"></span></span>
+                        </template>
+                        <span class="inline-flex items-center gap-1.5" data-trust :data-tip="status.trust.message || null">
+                            <span class="h-2 w-2 rounded-full" :class="status.trust.ok ? 'bg-green-500' : 'bg-rose-500'"></span><span x-text="'Vertrauensstellung ' + (status.trust.ok ? 'in Ordnung' : 'gestört')"></span>
+                        </span>
+                        <span class="inline-flex items-center gap-1.5" data-ip>
+                            <span class="h-2 w-2 rounded-full" :class="status.ip.present && !status.ip.conflict ? 'bg-green-500' : 'bg-rose-500'"></span>
+                            <span class="font-mono" x-text="status.ip.address || '–'"></span>
+                            <span class="text-xs text-gray-500 dark:text-gray-400" x-text="(status.ip.mode === 'existing' ? 'auf dem Host eingerichtet' : 'von PK95 File') + (status.ip.interface ? ' auf ' + status.ip.interface : '') + (status.ip.conflict ? ', im Netz doppelt vergeben' : (status.ip.present ? '' : ', fehlt'))"></span>
+                        </span>
+                    </div>
+                    <template x-for="key in ['smbd', 'winbindd']">
+                        <p x-show="status[key].last_exit" class="mt-2 text-xs text-rose-700 dark:text-rose-300" x-text="`${key} zuletzt beendet: ${status[key].last_exit}`"></p>
+                    </template>
+                    <template x-if="status.idmap && status.idmap.warning">
+                        <div class="flex flex-wrap items-center justify-between gap-3 p-4 shadow-xs transition rounded-xl border border-amber-300 bg-amber-50 dark:border-amber-700/60 dark:bg-amber-900/20 mt-3" data-idmap-warning>
+                            <div class="min-w-0 flex-1"><div class="font-DINPro-bold text-amber-900 dark:text-amber-200">Unix-IDs</div><div class="text-sm text-amber-800 dark:text-amber-300" x-text="status.idmap.warning"></div></div>
+                        </div>
+                    </template>
+                    <template x-if="server">
+                        <table class="mt-3 w-full text-sm"><tbody>
+                            <tr class="border-b border-gray-100 last:border-0 dark:border-gray-700/50"><td class="py-1.5 pr-6 align-top text-gray-500 dark:text-gray-400 whitespace-nowrap">Server</td><td class="py-1.5 wrap-anywhere text-gray-900 dark:text-gray-100 font-mono text-[13px]" x-text="server.fqdn || '—'"></td></tr>
+                            <tr class="border-b border-gray-100 last:border-0 dark:border-gray-700/50"><td class="py-1.5 pr-6 align-top text-gray-500 dark:text-gray-400 whitespace-nowrap">Domäne</td><td class="py-1.5 wrap-anywhere text-gray-900 dark:text-gray-100" x-text="[server.realm, server.workgroup].filter(Boolean).join(' · ') || '—'"></td></tr>
+                            <tr class="border-b border-gray-100 last:border-0 dark:border-gray-700/50"><td class="py-1.5 pr-6 align-top text-gray-500 dark:text-gray-400 whitespace-nowrap">Domänencontroller</td><td class="py-1.5 wrap-anywhere text-gray-900 dark:text-gray-100 font-mono text-[13px]" x-text="(typeof server.dc === 'object' ? server.dc.hostname : server.dc) || '—'"></td></tr>
+                        </tbody></table>
+                    </template>
+                </div>
+            </template>
+
+            <div class="rounded-xl border border-gray-200 bg-white shadow-xs dark:border-gray-700 dark:bg-gray-800 p-5 m-3" data-settings>
+                <div class="font-DINPro-bold text-gray-900 dark:text-gray-100">Einstellungen</div>
+                <template x-if="settings">
+                    <form x-on:submit.prevent="saveSettings()" class="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        <template x-for="[key, title, hint] in [['scan_interval_minutes', 'Belegung prüfen alle', 'Minuten, 15 bis 1440'], ['disk_warn_percent', 'Warnung ab freiem Platz unter', 'Prozent, 1 bis 50'], ['disk_critical_percent', 'Kritisch ab freiem Platz unter', 'Prozent, kleiner als die Warnung'], ['snapshot_min_free_percent', 'Vorgängerversionen aussetzen unter', 'Prozent freiem Platz, 5 bis 50']]">
+                            <div class="flex min-w-0 flex-col">
+                                <label class="block font-medium text-sm text-gray-900 dark:text-gray-100" :for="'fs-' + key" x-text="title"></label>
+                                <input :id="'fs-' + key" type="number" min="0" x-model="settings[key]" class="rounded-lg shadow-xs dark:bg-gray-700 dark:text-gray-100 border-gray-300 dark:border-gray-700 focus:border-cerulean-500 focus:ring-cerulean-500 mt-1.5 block w-full" :class="settingsErrors[key] && 'border-red-500'">
+                                <span class="mt-1 block text-xs text-gray-500 dark:text-gray-400" x-text="hint"></span>
+                                <span class="mt-1 block text-xs text-red-600 dark:text-red-400" x-show="settingsErrors[key]" x-text="settingsErrors[key]"></span>
+                            </div>
+                        </template>
+                        <div class="flex min-w-0 flex-col">
+                            <label class="block font-medium text-sm text-gray-900 dark:text-gray-100" for="fs-enc">SMB-Verschlüsselung</label>
+                            <select id="fs-enc" x-model="settings.smb_encryption" class="w-full rounded-lg border bg-white px-3 py-2 text-base shadow-xs dark:bg-gray-700 text-gray-900 dark:text-gray-100 border-gray-300 dark:border-gray-700 focus:border-cerulean-500 focus:ring-cerulean-500 mt-1.5">
+                                <option value="if_required">Wenn der Client es verlangt</option><option value="desired">Bevorzugt</option><option value="required">Immer (ältere Clients können nicht verbinden)</option>
+                            </select>
+                        </div>
+                        <div class="flex min-w-0 flex-col">
+                            <label class="block font-medium text-sm text-gray-900 dark:text-gray-100" for="fs-proto">Mindestens</label>
+                            <select id="fs-proto" x-model="settings.min_protocol" class="w-full rounded-lg border bg-white px-3 py-2 text-base shadow-xs dark:bg-gray-700 text-gray-900 dark:text-gray-100 border-gray-300 dark:border-gray-700 focus:border-cerulean-500 focus:ring-cerulean-500 mt-1.5">
+                                <option value="SMB2_10">SMB 2.1 (Windows 7 und neuer)</option><option value="SMB3_00">SMB 3.0 (Windows 8 und neuer)</option><option value="SMB3_11">SMB 3.1.1 (Windows 10 und neuer)</option>
+                            </select>
+                        </div>
+                        <div class="sm:col-span-2" data-macos>
+                            <label class="mt-1 inline-flex items-start gap-2">
+                                <input type="checkbox" x-model="settings.macos" class="mt-0.5 rounded border-gray-300 text-cerulean-600 focus:ring-cerulean-500 dark:border-gray-600 dark:bg-gray-700">
+                                <span class="text-sm text-gray-700 dark:text-gray-300">macOS-Unterstützung
+                                    <span class="block text-xs text-gray-500 dark:text-gray-400">Finder-Infos und Tags werden an der Datei gespeichert, keine ._-Dateien mehr in den Ordnern. Gilt für alle Freigaben.</span></span>
+                            </label>
+                        </div>
+                        <template x-if="settingsNotice">
+                            <div class="flex flex-wrap items-center justify-between gap-3 p-4 shadow-xs transition rounded-xl border border-cerulean-200 bg-cerulean-50 dark:bg-cerulean-900/10 dark:border-cerulean-800 sm:col-span-2" data-settings-notice>
+                                <div class="min-w-0 flex-1"><div class="font-DINPro-bold text-cerulean-900 dark:text-cerulean-200">Hinweis</div><div class="text-sm text-cerulean-700 dark:text-cerulean-400" x-text="settingsNotice"></div></div>
+                            </div>
+                        </template>
+                        <div class="flex justify-end sm:col-span-2">
+                            <button type="submit" :disabled="saving" class="items-center justify-center gap-1.5 rounded-lg font-DINPro-bold shadow-xs transition-colors focus:outline-hidden focus:ring-2 focus:ring-offset-2 disabled:opacity-50 dark:focus:ring-offset-gray-800 inline-flex px-4 py-2 text-sm bg-cerulean-600 text-white hover:bg-cerulean-700 focus:ring-cerulean-500">Speichern</button>
+                        </div>
+                    </form>
+                </template>
+            </div>
+        </div>
+    </template>
+
+    <!-- rejoin: new join data (PK95 AD resets the computer account) or an admin password -->
+    <div x-on:pk95-close="rejoinOpen = false">
+        <template x-if="rejoinOpen">
+            <div class="fixed inset-0 z-[55] flex items-stretch justify-center sm:items-center sm:p-4" x-data="modal({ close: 'rejoin' })" x-on:keydown.escape.prevent.stop="requestClose()" x-on:keydown.tab="trap($event)" data-modal>
+                <div class="absolute inset-0 bg-gray-900/60 transition-opacity duration-150 dark:bg-black/70" :class="shown ? 'opacity-100' : 'opacity-0'" x-on:click="requestClose()" aria-hidden="true"></div>
+                <div x-ref="panel" role="dialog" aria-modal="true" aria-labelledby="rejoin-title" class="relative flex h-dvh w-full flex-col bg-white shadow-xl transition-opacity duration-150 sm:h-auto sm:max-h-[calc(100dvh-2rem)] sm:rounded-xl sm:border sm:border-gray-200 dark:bg-gray-800 sm:dark:border-gray-700 sm:max-w-lg" :class="shown ? 'opacity-100' : 'opacity-0'">
+                    <div class="flex shrink-0 items-start justify-between gap-3 border-b border-gray-200 px-5 py-4 dark:border-gray-700">
+                        <h2 id="rejoin-title" class="min-w-0 text-lg font-CoconPro text-gray-900 dark:text-gray-100">Neu beitreten</h2>
+                        <button type="button" x-on:click="requestClose()" aria-label="Schließen" data-tip="Schließen" class="-m-1.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-white"><svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="/ui/icons.svg#x"/></svg></button>
+                    </div>
+                    <form class="flex min-h-0 flex-1 flex-col" x-on:submit.prevent="sendRejoin()">
+                        <div x-ref="body" class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4 space-y-4" x-on:input="dirty = true" x-on:change="dirty = true">
+                            <p class="text-sm text-gray-600 dark:text-gray-300">Hilft, wenn die Vertrauensstellung gestört ist oder eine alte Sicherung zurückgespielt wurde. Mit PK95 AD: dort das Computerkonto mit <span class="font-mono">"reset": true</span> neu anlegen und die neuen Beitrittsdaten hier einfügen. Laufende Sitzungen werden kurz getrennt.</p>
+                            <select x-model="rejoin.join" aria-label="Beitritt" class="w-full rounded-lg border bg-white px-3 py-2 text-base shadow-xs dark:bg-gray-700 text-gray-900 dark:text-gray-100 border-gray-300 dark:border-gray-700">
+                                <option value="odj">Mit Beitrittsdaten von PK95 AD</option><option value="password">Mit Admin-Kennwort</option>
+                            </select>
+                            <template x-if="rejoin.join === 'odj'">
+                                <div><textarea x-model="rejoin.odj" rows="3" spellcheck="false" autocomplete="off" aria-label="Beitrittsdaten (odj)" class="w-full min-w-0 resize-y font-mono text-xs leading-relaxed rounded-lg shadow-xs dark:bg-gray-700 dark:text-gray-100 border-gray-300 dark:border-gray-700 block"></textarea>
+                                    <span class="mt-1 block text-xs text-red-600 dark:text-red-400" x-show="rejoinErrors.odj" x-text="rejoinErrors.odj"></span></div>
+                            </template>
+                            <template x-if="rejoin.join === 'password'">
+                                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                    <input x-model="rejoin.join_user" placeholder="Administrator" aria-label="Benutzer" autocomplete="off" class="rounded-lg shadow-xs dark:bg-gray-700 dark:text-gray-100 border-gray-300 dark:border-gray-700 block w-full">
+                                    <input type="password" x-model="rejoin.join_password" aria-label="Kennwort" autocomplete="new-password" class="rounded-lg shadow-xs dark:bg-gray-700 dark:text-gray-100 border-gray-300 dark:border-gray-700 block w-full">
+                                </div>
+                            </template>
+                        </div>
+                        <div class="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-gray-200 px-5 py-3 dark:border-gray-700">
+                            <button type="button" x-on:click="requestClose()" class="items-center justify-center gap-1.5 rounded-lg font-DINPro-bold shadow-xs transition-colors inline-flex px-4 py-2 text-sm bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 dark:bg-gray-700 dark:text-gray-200 dark:border-gray-600 dark:hover:bg-gray-600">Abbrechen</button>
+                            <button type="submit" class="items-center justify-center gap-1.5 rounded-lg font-DINPro-bold shadow-xs transition-colors inline-flex px-4 py-2 text-sm bg-cerulean-600 text-white hover:bg-cerulean-700">Neu beitreten</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </template>
+    </div>
+</div>

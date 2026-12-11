@@ -8,7 +8,7 @@ FROM debian:trixie-slim
 ARG DEBIAN_FRONTEND=noninteractive
 RUN apt-get update \
 	&& apt-get install -y --no-install-recommends \
-		samba samba-vfs-modules winbind libnss-winbind smbclient krb5-user python3-samba \
+		samba samba-vfs-modules winbind libnss-winbind smbclient krb5-user python3-samba python3-bcrypt \
 		iproute2 iputils-arping acl attr rsync procps tini tzdata ca-certificates \
 	&& rm -rf /var/lib/apt/lists/* \
 	# The image ships no join: setup writes smb.conf and secrets into the volumes.
@@ -25,7 +25,7 @@ RUN mkdir -p /opt/pk95file/bin \
 	&& printf '#!/bin/sh\nexec python3 -m pk95file.dfree "$@"\n' > /opt/pk95file/bin/dfree \
 	&& chmod 755 /opt/pk95file/bin/dfree
 
-ARG VERSION=1.1.0
+ARG VERSION=1.2.0
 ENV PYTHONPATH=/opt/pk95file \
 	PYTHONUNBUFFERED=1 \
 	PYTHONDONTWRITEBYTECODE=1 \

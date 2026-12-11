@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from . import VERSION
+from . import VERSION, web
 from .app import App, manifest
 from .errors import invalid
 from .httpapi import Response, Router
@@ -10,8 +10,10 @@ from .httpapi import Response, Router
 NAME = "{name:[^/]+}"
 
 
-def build(app: App) -> Router:
+def build(app: App, ui=None) -> Router:
     r = Router()
+    if ui is not None:
+        web.register(r, ui)  # the standalone web interface, only when PK95_UI_PASSWORD(_HASH) is set
 
     def ready(fn):
         def handler(req):

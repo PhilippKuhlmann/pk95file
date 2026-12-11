@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="de">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <title>Anmeldung · PK95 __APP_NAME__</title>
+    <link rel="icon" href="/ui/logos/__APP_ID__.svg" type="image/svg+xml">
+
+    <script src="/ui/theme.js"></script>
+    <link rel="stylesheet" href="/ui/pk95.css">
+    <script src="/ui/pk95.js" defer></script>
+</head>
+
+<body class="antialiased font-DINPro text-gray-900 dark:text-gray-100">
+    <div class="relative">
+        <div class="absolute top-3 right-3 z-20 flex items-center gap-2">
+            <button id="theme-toggle" type="button"
+    data-tip="Zwischen hellem und dunklem Erscheinungsbild wechseln"
+    aria-label="Zwischen hellem und dunklem Erscheinungsbild wechseln"
+    class="bar-btn text-gray-500 dark:text-gray-400 hover:bg-white/70 dark:hover:bg-gray-800">
+    <svg class="w-5 h-5 hidden" id="theme-toggle-dark-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor"
+    stroke-width="1.5" aria-hidden="true">
+    <path stroke-linecap="round" stroke-linejoin="round" d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z" />
+</svg>
+    <svg class="w-5 h-5 hidden" id="theme-toggle-light-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor"
+    stroke-width="1.5" aria-hidden="true">
+    <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2.25m6.364.386l-1.591 1.591M21 12h-2.25m-.386 6.364l-1.591-1.591M12 18.75V21m-4.773-4.227l-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0z" />
+</svg>
+</button>
+        </div>
+
+        <div class="relative grid min-h-screen items-center gap-10 overflow-hidden px-5 py-16 sm:px-10
+            lg:px-12 xl:gap-12 xl:px-16 bg-linear-to-b from-chathams-blue-50 to-chathams-blue-100
+            dark:from-gray-900 dark:to-cerulean-950">
+
+    <div class="netzplan-raster pointer-events-none absolute inset-0 opacity-60
+                text-chathams-blue-100 dark:text-cerulean-950"></div>
+
+    <div class="relative z-10 mx-auto w-full max-w-md rounded-lg border border-chathams-blue-200 bg-white shadow-xl
+                dark:border-gray-700 dark:bg-gray-800">
+
+        <div class="flex items-center justify-between gap-4 border-b border-chathams-blue-100 px-6 py-3
+                    font-mono text-[11px] uppercase tracking-[0.15em] text-gray-500
+                    dark:border-gray-700 dark:text-gray-400">
+            <span>Anmeldung</span>
+            <span class="normal-case">__VERSION__</span>
+        </div>
+
+        <div class="px-6 py-8">
+            <h1 class="mb-8 flex items-center gap-3">
+                <img src="/ui/logos/__APP_ID__.svg" alt="" width="44" height="44" class="h-11 w-11 shrink-0" />
+                <span class="font-CoconPro text-lg uppercase tracking-[0.13em] text-chathams-blue-800 sm:text-xl dark:text-gray-100">
+                    PK95 __APP_NAME__
+                </span>
+            </h1>
+
+            <form method="POST" action="/login">
+                <input type="hidden" name="csrf_token" value="__CSRF__">
+
+                <!-- PK95:ERROR (only after a failed login) -->
+                <p role="alert" aria-live="polite"
+        class="flex items-start gap-1.5 gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300 mb-4">
+        <svg class="mt-0.5 h-4 w-4 shrink-0"
+            xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+            <path fill-rule="evenodd" d="M18 10A8 8 0 11 2 10a8 8 0 0116 0zm-9-4a1 1 0 012 0v5a1 1 0 01-2 0V6zm1 9a1.25 1.25 0 110-2.5 1.25 1.25 0 010 2.5z" clip-rule="evenodd" />
+        </svg>
+        <span class="flex flex-col gap-0.5">
+                            <span>__ERROR__</span>
+                    </span>
+    </p>
+                <!-- /PK95:ERROR -->
+
+                <div>
+                    <label class="block font-mono text-[11px] uppercase tracking-[0.12em] text-gray-500 dark:text-gray-400" for="username">
+    Benutzername
+</label>
+                    <input
+        class="rounded-lg shadow-xs dark:bg-gray-700 dark:text-gray-100 disabled:opacity-60 border-gray-300 dark:border-gray-700 focus:border-cerulean-500 focus:ring-cerulean-500 mt-1.5 block w-full" id="username" type="text" name="username" value="__USERNAME__" autocomplete="username" required="required" autofocus="autofocus">
+                </div>
+
+                <div class="mt-5">
+                    <label class="block font-mono text-[11px] uppercase tracking-[0.12em] text-gray-500 dark:text-gray-400" for="password">
+    Passwort
+</label>
+                    <div class="relative mt-1.5" x-data="{ show: false }">
+    <input
+        class="rounded-lg shadow-xs dark:bg-gray-700 dark:text-gray-100 disabled:opacity-60 border-gray-300 dark:border-gray-700 focus:border-cerulean-500 focus:ring-cerulean-500 block w-full pr-10" id="password" name="password" type="password" autocomplete="current-password" x-bind:type="show ? 'text' : 'password'" required="required">
+    <button type="button" x-on:click="show = !show" tabindex="-1"
+        x-bind:aria-label="show ? 'Passwort verbergen' : 'Passwort anzeigen'"
+        class="absolute inset-y-0 right-0 flex items-center px-3 text-gray-400 hover:text-cerulean-600
+               focus:outline-hidden dark:text-gray-500 dark:hover:text-gray-300">
+        <svg class="w-5 h-5 h-5 w-5" x-show="!show" fill="none" viewBox="0 0 24 24" stroke="currentColor"
+    stroke-width="1.7" aria-hidden="true">
+    <path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+</svg>
+        <svg class="w-5 h-5 h-5 w-5" x-show="show" x-cloak="x-cloak" fill="none" viewBox="0 0 24 24" stroke="currentColor"
+    stroke-width="1.7" aria-hidden="true">
+    <path stroke-linecap="round" stroke-linejoin="round" d="M3.98 8.223A10.477 10.477 0 001.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.45 10.45 0 0112 4.5c4.756 0 8.773 3.162 10.065 7.498a10.522 10.522 0 01-4.293 5.774M6.228 6.228L3 3m3.228 3.228l3.65 3.65m7.894 7.894L21 21m-3.228-3.228l-3.65-3.65m0 0a3 3 0 10-4.243-4.243m4.242 4.242L9.88 9.88" />
+</svg>
+    </button>
+</div>
+                </div>
+
+                <button type="submit" class="items-center justify-center gap-1.5 rounded-lg font-DINPro-bold shadow-xs transition-colors focus:outline-hidden focus:ring-2 focus:ring-offset-2 disabled:opacity-50 dark:focus:ring-offset-gray-800 flex w-full px-4 py-2.5 bg-cerulean-600 text-white hover:bg-cerulean-700 focus:ring-cerulean-500 mt-7"
+    >
+    Anmelden
+</button>
+            </form>
+        </div>
+
+                    <div class="border-t border-chathams-blue-100 px-6 py-4 text-sm leading-relaxed text-gray-500
+                        dark:border-gray-700 dark:text-gray-400">
+                __APP_TAGLINE__
+            </div>
+            </div>
+
+    </div>
+    </div>
+</body>
+
+</html>
