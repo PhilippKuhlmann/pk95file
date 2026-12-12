@@ -3,7 +3,7 @@
 Windows-Dateiserver für kleine Netze: ein Samba-Server in der Domäne von PK95 AD mit Freigaben, Rechten über
 AD-Gruppen, Papierkorb, Vorgängerversionen im Explorer und Kontingenten.
 
-Teil von PK95 – läuft eigenständig oder unter [PK95 Core](https://github.com/PhilippKuhlmann/pk95core).
+Teil von PK95 – läuft eigenständig oder unter [PK95 Core](https://github.com/PhilippKuhlmann/pk95core). Mehr auf [pk95.de](https://pk95.de/produkte/file/).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/server-dark.png">
