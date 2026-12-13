@@ -204,6 +204,8 @@ def main() -> int:
     if not check(res.returncode == 0, "file container started in the DC's network namespace", res.stderr):
         return 1
     check(wait(lambda: fs("GET", "/core/health")[0] == 200, 60), "GET /core/health")
+    res = dexec("ci-file", "python3", "-c", "import webauthn, bcrypt; print('ok')")
+    check(res.stdout.strip() == "ok", "image: py_webauthn and bcrypt importable (web interface)", res.stderr[-300:])
     st, body = fs("GET", "/core/manifest")
     check(st == 200 and body["id"] == "file" and len(body["events"]) == 13, "manifest")
     st, info = fs("GET", "/api/setup")

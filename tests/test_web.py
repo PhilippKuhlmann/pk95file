@@ -18,10 +18,12 @@ PASSWORD = "Beispiel-Passwort-1"
 
 def start(env, core_mode=False):
     tmp = tempfile.TemporaryDirectory()
+    import os
+    os.makedirs(tmp.name + "/data", exist_ok=True)
     cfg = config.Config(listen_host="127.0.0.1", listen_port=0, data_dir=tmp.name + "/data", data_root=tmp.name + "/root",
                         smb_conf=tmp.name + "/smb.conf", core_mode=core_mode, token=TOKEN, manage_processes=False)
     app = App(cfg)
-    ui = WebUi(env)
+    ui = WebUi(env, data_dir=tmp.name + "/data")
     server = httpapi.serve("127.0.0.1", 0, routes.build(app, ui), TOKEN, core_mode, ui)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server, tmp, ui
@@ -149,6 +151,143 @@ class WebTest(unittest.TestCase):
         self.assertEqual(self.c.call("GET", "/static/file.js")[0], 200)
         self.assertEqual(self.c.call("GET", "/ui/../web.py")[0], 404)
         self.assertEqual(self.c.call("GET", "/ui/%2e%2e/web.py")[0], 404)
+
+
+class RememberTest(unittest.TestCase):
+    def test_remember_cookie(self):
+        server, tmp, ui = start({"PK95_UI_PASSWORD": PASSWORD})
+        try:
+            c = Client(server.server_address[1])
+            _, _, page = c.call("GET", "/login")
+            self.assertIn('name="remember"', page)
+            self.assertIn('autocomplete="username webauthn"', page)
+            _, resp, _ = c.call("POST", "/login", form={"username": "admin", "password": PASSWORD, "csrf_token": c.csrf(page),
+                                                       "remember": "1"})
+            self.assertIn("Max-Age=2592000", resp.getheader("Set-Cookie"))
+            d = Client(server.server_address[1])
+            _, resp, _ = d.login()
+            self.assertNotIn("Max-Age", resp.getheader("Set-Cookie"))  # ends with the browser
+        finally:
+            server.shutdown(); server.server_close(); tmp.cleanup()
+
+
+class PasskeyTest(unittest.TestCase):
+    URL = "https://files.example.com"
+
+    def setUp(self):
+        try:
+            import webauthn
+            del webauthn
+        except ImportError:
+            self.skipTest("webauthn (py_webauthn) not installed")
+        self.server, self.tmp, self.ui = start({"PK95_UI_PASSWORD": PASSWORD, "PK95_UI_URL": self.URL})
+        self.c = Client(self.server.server_address[1])
+
+    def tearDown(self):
+        self.server.shutdown(); self.server.server_close(); self.tmp.cleanup()
+
+    def signed_in(self):
+        self.c.login()
+        _, _, page = self.c.call("GET", "/account")
+        self.assertIn("Passkeys", page)
+        return {"X-CSRF-Token": self.c.csrf(page)}
+
+    def test_off_without_url(self):
+        for env in ({"PK95_UI_PASSWORD": PASSWORD}, {"PK95_UI_PASSWORD": PASSWORD, "PK95_UI_URL": "http://files.example.com"}):
+            server, tmp, _ = start(env)
+            try:
+                c = Client(server.server_address[1])
+                self.assertEqual(c.call("GET", "/login/passkey/options")[0], 404)
+                self.assertEqual(c.call("POST", "/login/passkey", body={})[0], 404)
+                c.login()
+                _, _, page = c.call("GET", "/account")
+                h = {"X-CSRF-Token": c.csrf(page)}
+                status, _, body = c.call("GET", "/account/passkeys")
+                self.assertEqual(status, 404)
+                self.assertIn("PK95_UI_URL", json.loads(body)["error"])
+                self.assertEqual(c.call("GET", "/account/passkeys/options")[0], 404)
+                self.assertEqual(c.call("POST", "/account/passkeys", body={}, headers=h)[0], 404)
+                self.assertEqual(c.call("DELETE", "/account/passkeys/abc", headers=h)[0], 404)
+            finally:
+                server.shutdown(); server.server_close(); tmp.cleanup()
+
+    def test_login_options_and_single_use_challenge(self):
+        status, _, body = self.c.call("GET", "/login/passkey/options")
+        options = json.loads(body)["options"]
+        self.assertEqual((status, options["rpId"], options["allowCredentials"]), (200, "files.example.com", []))
+        _, _, page = self.c.call("GET", "/login")
+        h = {"X-CSRF-Token": self.c.csrf(page)}
+        self.assertEqual(self.c.call("POST", "/login/passkey", body={"credential": {"id": "x"}})[0], 403)  # no CSRF
+        self.c.call("GET", "/login/passkey/options")
+        self.assertEqual(self.c.call("POST", "/login/passkey", body={"credential": {"id": "x"}}, headers=h)[0], 422)
+        # a valid assertion (verification stubbed): signed in once, the same challenge never again
+        self.ui.passkeys.authenticate = lambda credential, challenge: None
+        self.c.call("GET", "/login/passkey/options")
+        status, resp, body = self.c.call("POST", "/login/passkey", body={"credential": {"id": "x"}, "remember": True}, headers=h)
+        self.assertEqual((status, json.loads(body)), (200, {"redirect": "/"}))
+        self.assertIn("Max-Age=2592000", resp.getheader("Set-Cookie"))
+        self.assertEqual(self.c.call("GET", "/")[0], 200)
+        # replay with the old login page's session: its challenge is gone
+        anon = Client(self.c.port)
+        _, _, page = anon.call("GET", "/login")
+        h2 = {"X-CSRF-Token": anon.csrf(page)}
+        self.assertEqual(anon.call("POST", "/login/passkey", body={"credential": {"id": "x"}}, headers=h2)[0], 422)
+
+    def test_login_limit(self):
+        _, _, page = self.c.call("GET", "/login")
+        h = {"X-CSRF-Token": self.c.csrf(page)}
+        for _ in range(5):
+            self.c.call("GET", "/login/passkey/options")
+            self.assertEqual(self.c.call("POST", "/login/passkey", body={"credential": {"id": "x"}}, headers=h)[0], 422)
+        self.assertEqual(self.c.call("POST", "/login/passkey", body={"credential": {"id": "x"}}, headers=h)[0], 429)
+
+    def test_account(self):
+        self.assertEqual(self.c.call("GET", "/account/passkeys")[0], 401)
+        self.assertEqual(self.c.call("GET", "/account")[0], 303)
+        h = self.signed_in()
+        status, _, body = self.c.call("GET", "/account/passkeys")
+        self.assertEqual((status, json.loads(body)), (200, []))
+        # a password login counts as confirmation: options work
+        status, _, body = self.c.call("GET", "/account/passkeys/options")
+        opts = json.loads(body)["options"]
+        self.assertEqual((status, opts["rp"]["id"], opts["authenticatorSelection"]["residentKey"]), (200, "files.example.com", "required"))
+        self.assertEqual(self.c.call("POST", "/account/passkeys", body={"name": "", "credential": {}}, headers=h)[0], 422)
+        self.assertEqual(self.c.call("POST", "/account/passkeys", body={"name": "Laptop", "credential": {}})[0], 403)
+        self.assertEqual(self.c.call("POST", "/account/passkeys", body={"name": "Laptop", "credential": {}}, headers=h)[0], 422)
+        # registration stubbed: 201 once, the challenge is used up
+        added = []
+        self.ui.passkeys.register = lambda name, credential, challenge: added.append(name)
+        self.c.call("GET", "/account/passkeys/options")
+        self.assertEqual(self.c.call("POST", "/account/passkeys", body={"name": "Laptop", "credential": {}}, headers=h)[0], 201)
+        self.assertEqual(self.c.call("POST", "/account/passkeys", body={"name": "Laptop", "credential": {}}, headers=h)[0], 422)
+        self.assertEqual(added, ["Laptop"])
+        self.assertEqual(self.c.call("DELETE", "/account/passkeys/abc", headers=h)[0], 204)
+        # older than 15 minutes (or a passkey login): 423 until the password is confirmed again
+        for s in self.ui._sessions.values():
+            s["confirmed_at"] = None
+        self.assertEqual(self.c.call("GET", "/account/passkeys/options")[0], 423)
+        self.assertEqual(self.c.call("DELETE", "/account/passkeys/abc", headers=h)[0], 423)
+        status, _, body = self.c.call("POST", "/account/confirm", body={"password": "falsch"}, headers=h)
+        self.assertEqual((status, json.loads(body)["error"]), (422, "Das Passwort ist falsch."))
+        self.assertEqual(self.c.call("POST", "/account/confirm", body={"password": PASSWORD})[0], 403)
+        self.assertEqual(self.c.call("POST", "/account/confirm", body={"password": PASSWORD}, headers=h)[0], 204)
+        self.assertEqual(self.c.call("GET", "/account/passkeys/options")[0], 200)
+
+    def test_store(self):
+        from pk95file.passkeys import AAGUIDS, relying_party
+        self.assertEqual(relying_party("https://files.example.com/"), ("files.example.com", "https://files.example.com"))
+        self.assertEqual(relying_party("https://files.example.com:8443"), ("files.example.com", "https://files.example.com:8443"))
+        self.assertIsNone(relying_party("http://files.example.com"))
+        pk = self.ui.passkeys
+        data = pk._load()
+        data["credentials"].append({"id": "abc", "public_key": "", "sign_count": 0, "transports": [], "name": "Telefon",
+                                    "aaguid": "fbfc3007-154e-4ecc-8c0b-6e020557d7bd", "created_at": 1, "last_used_at": 0})
+        from pk95file.store import save_json
+        save_json(pk.path, data)
+        self.assertEqual(pk.list(), [{"id": "abc", "name": "Telefon", "authenticator": AAGUIDS["fbfc3007-154e-4ecc-8c0b-6e020557d7bd"],
+                                      "created_at": 1, "last_used_at": 0}])
+        self.assertTrue(pk.delete("abc"))
+        self.assertEqual(pk.list(), [])
 
 
 class PasswordHashTest(unittest.TestCase):

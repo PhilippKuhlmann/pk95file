@@ -21,6 +21,7 @@ from http.cookies import SimpleCookie
 
 from . import VERSION
 from .httpapi import Response
+from .passkeys import Passkeys
 
 log = logging.getLogger("pk95file.web")
 
@@ -28,7 +29,11 @@ HERE = os.path.dirname(__file__)
 UI_DIR = os.path.join(HERE, "ui")              # copy of ui-kit/dist (Core v1.35.0), served under /ui/
 WEB_DIR = os.path.join(HERE, "web")            # layout.html, login.html (from the kit), pages/, static/
 COOKIE = "pk95file_session"
-SESSION_TTL = 12 * 3600
+SESSION_TTL = 12 * 3600       # idle limit of a normal session (the cookie itself ends with the browser)
+REMEMBER_TTL = 30 * 86400     # "Angemeldet bleiben"
+CONFIRM_FOR = 15 * 60         # adding/removing passkeys needs the password confirmed this recently
+CHALLENGE_TTL = 5 * 60
+NO_PASSKEYS = "Passkeys sind hier nicht eingerichtet: Die App braucht dafür ihre Adresse mit HTTPS (PK95_UI_URL)."
 LOGIN_WINDOW = 600          # failed logins counted over 10 minutes …
 LOGIN_MAX_FAILS = 5         # … more than this blocks the address until the window has passed
 TAGLINE = "Dateiserver in der Domäne von PK95 AD: Freigaben, Rechte, Papierkorb und Vorgängerversionen."
@@ -55,12 +60,14 @@ def _digest(value: str) -> bytes:
 
 
 class WebUi:
-    def __init__(self, env=None, clock=time.monotonic):
+    def __init__(self, env=None, clock=time.monotonic, data_dir: str = ""):
         env = os.environ if env is None else env
         self.user = (env.get("PK95_UI_USER") or "").strip() or "admin"
         self.password = env.get("PK95_UI_PASSWORD") or ""
         self.password_hash = (env.get("PK95_UI_PASSWORD_HASH") or "").strip()
         self.enabled = bool(self.password or self.password_hash)
+        self.url = (env.get("PK95_UI_URL") or "").strip()
+        self.passkeys = Passkeys(data_dir or ".", self.url, user=self.user)
         self.clock = clock
         self._sessions: dict[str, dict] = {}
         self._fails: dict[str, list[float]] = {}
@@ -112,13 +119,14 @@ class WebUi:
             if s is None or s["expires"] < now:
                 self._sessions.pop(morsel.value, None)
                 return None
-            s["expires"] = now + SESSION_TTL
+            s["expires"] = now + (REMEMBER_TTL if s.get("remember") else SESSION_TTL)
             return s
 
-    def new_session(self, authed: bool) -> tuple[str, dict]:
+    def new_session(self, authed: bool, remember: bool = False) -> tuple[str, dict]:
         sid = secrets.token_urlsafe(32)
         s = {"id": sid, "user": self.user if authed else "", "authed": authed, "csrf": secrets.token_urlsafe(32),
-             "expires": self.clock() + SESSION_TTL}
+             "remember": remember, "confirmed_at": None, "challenge": None,
+             "expires": self.clock() + (REMEMBER_TTL if remember else SESSION_TTL)}
         with self._lock:
             now = self.clock()
             for k in [k for k, v in self._sessions.items() if v["expires"] < now]:
@@ -134,10 +142,24 @@ class WebUi:
     def csrf_ok(session: dict | None, given: str | None) -> bool:
         return bool(session and given) and hmac.compare_digest(str(given).encode(), session["csrf"].encode())
 
+    def confirmed(self, s: dict) -> bool:
+        return s.get("confirmed_at") is not None and self.clock() - s["confirmed_at"] < CONFIRM_FOR
+
+    def set_challenge(self, s: dict, kind: str, value: bytes) -> None:
+        s["challenge"] = {"kind": kind, "value": value, "expires": self.clock() + CHALLENGE_TTL}
+
+    def take_challenge(self, s: dict, kind: str) -> bytes | None:
+        """The session's challenge for this ceremony, once (taken out whether it fits or not)."""
+        c, s["challenge"] = s.get("challenge"), None
+        if not c or c["kind"] != kind or c["expires"] < self.clock():
+            return None
+        return c["value"]
+
     @staticmethod
-    def cookie(sid: str, headers, clear: bool = False) -> tuple[str, str]:
-        parts = [f"{COOKIE}={'' if clear else sid}", "Path=/", "HttpOnly", "SameSite=Strict",
-                 f"Max-Age={0 if clear else SESSION_TTL}"]
+    def cookie(sid: str, headers, clear: bool = False, remember: bool = False) -> tuple[str, str]:
+        parts = [f"{COOKIE}={'' if clear else sid}", "Path=/", "HttpOnly", "SameSite=Strict"]
+        if clear or remember:  # without Max-Age the cookie ends with the browser
+            parts.append(f"Max-Age={0 if clear else REMEMBER_TTL}")
         if (headers.get("X-Forwarded-Proto") or "").lower() == "https":
             parts.append("Secure")
         return "Set-Cookie", "; ".join(parts)
@@ -182,6 +204,14 @@ def render_page(key: str, session: dict) -> str:
     page = re.sub(r"[ \t]*<!-- PK95:HEAD[^>]*-->", '    <script src="/static/file.js" defer></script>', page, count=1)
     page = _between(page, "PK95:NAV", "PK95:NAV", nav(key))
     return _between(page, "PK95:CONTENT", "PK95:CONTENT", _read("pages", f"{key}.html"))
+
+
+def render_account(session: dict) -> str:
+    user = session["user"]
+    page = _fill(_read("account.html"), {"APP_ID": "file", "APP_NAME": "File", "VERSION": VERSION, "TITLE": "Passkeys",
+                                          "USER": user, "USER_INITIALS": user[:2].upper(), "CSRF": session["csrf"]})
+    page = re.sub(r"[ \t]*<!-- PK95:HEAD[^>]*-->", '    <script src="/static/file.js" defer></script>', page, count=1)
+    return _between(page, "PK95:NAV", "PK95:NAV", nav(""))
 
 
 def render_login(session: dict, username: str = "", error: str = "") -> str:
@@ -254,10 +284,12 @@ def register(router, ui: WebUi) -> None:
             ui.failed(req.remote)
             log.warning("web: failed login for %r from %s", username, req.remote)
             return _html(render_login(s, username, "Benutzername oder Passwort ist falsch."), 401)
+        remember = str(form.get("remember", "")) == "1"
         ui.drop(s["id"])  # a new session id after the login (no fixation)
-        sid, _ = ui.new_session(authed=True)
+        sid, new = ui.new_session(authed=True, remember=remember)
+        new["confirmed_at"] = ui.clock()  # a password login counts as confirmation for 15 minutes
         log.info("web: %s signed in from %s", ui.user, req.remote)
-        return _redirect("/", [ui.cookie(sid, req.headers)])
+        return _redirect("/", [ui.cookie(sid, req.headers, remember=remember)])
 
     def logout(req):
         s = req.session
@@ -266,9 +298,143 @@ def register(router, ui: WebUi) -> None:
             ui.drop(s["id"])
         return _redirect("/login", [ui.cookie("", req.headers, clear=True)])
 
+    register_passkeys(router, ui)
     router.add("GET", "/login", login_form, auth="web")
     router.add("POST", "/login", login, auth="web", form=True)
     router.add("POST", "/logout", logout, auth="web", form=True)
     router.add("GET", "/ui/{rel:.+}", lambda req: _static(UI_DIR, req.params["rel"]), auth=False)
     router.add("GET", "/static/{rel:.+}", lambda req: _static(os.path.join(WEB_DIR, "static"), req.params["rel"]),
                auth=False)
+
+
+# -- passkeys and /account (Core's UI kit README → "Passkeys") -----------------------------------------------------
+def _json(status: int, body=None, headers: list | None = None) -> Response:
+    return Response(status, body, headers=headers or [])
+
+
+def register_passkeys(router, ui: WebUi) -> None:
+    pk = ui.passkeys
+
+    def off():
+        return _json(404, {"error": NO_PASSKEYS})
+
+    def account_session(req, write: bool):
+        """(session, error response): /account/* needs the signed-in session and, for changes, the CSRF token."""
+        s = req.session
+        if not (s and s.get("authed")):
+            return None, _json(401, {"error": "Nicht angemeldet."})
+        if write and not ui.csrf_ok(s, req.headers.get("X-CSRF-Token")):
+            return None, _json(403, {"error": "Die Sitzung ist abgelaufen. Bitte die Seite neu laden."})
+        return s, None
+
+    def account_page(req):
+        s = req.session
+        if not (s and s.get("authed")):
+            return _redirect("/login")
+        return _html(render_account(s))
+
+    def login_options(req):
+        if not pk.enabled:
+            return off()
+        s, headers = req.session, []
+        if s is None:
+            sid, s = ui.new_session(authed=False)
+            headers.append(ui.cookie(sid, req.headers))
+        options, challenge = pk.authentication_options()
+        ui.set_challenge(s, "login", challenge)
+        return _json(200, {"options": options}, headers)
+
+    def login_passkey(req):
+        if not pk.enabled:
+            return off()
+        s = req.session
+        if s is None or not ui.csrf_ok(s, req.headers.get("X-CSRF-Token")):
+            return _json(403, {"error": "Die Anmeldeseite war abgelaufen. Bitte die Seite neu laden."})
+        if ui.blocked(req.remote):
+            return _json(429, {"error": "Zu viele Fehlversuche. Bitte warte einen Moment."})
+        body = req.json()
+        challenge = ui.take_challenge(s, "login")
+        try:
+            if challenge is None:
+                raise ValueError("expired")
+            pk.authenticate(body.get("credential"), challenge)
+        except Exception:  # noqa: BLE001 - unknown, invalid or replayed: one answer, nothing logged about the key
+            ui.failed(req.remote)
+            log.warning("web: passkey login refused from %s", req.remote)
+            return _json(422, {"error": "Der Passkey wurde nicht erkannt."})
+        remember = body.get("remember") is True
+        ui.drop(s["id"])
+        sid, _ = ui.new_session(authed=True, remember=remember)  # a passkey login is no password confirmation
+        log.info("web: %s signed in with a passkey from %s", ui.user, req.remote)
+        return _json(200, {"redirect": "/"}, [ui.cookie(sid, req.headers, remember=remember)])
+
+    def list_passkeys(req):
+        if not pk.enabled:
+            return off()
+        _s, err = account_session(req, write=False)
+        return err or pk.list()
+
+    def register_options(req):
+        if not pk.enabled:
+            return off()
+        s, err = account_session(req, write=False)
+        if err:
+            return err
+        if not ui.confirmed(s):
+            return _json(423, {"error": "Bitte zuerst das Passwort bestätigen."})
+        options, challenge = pk.registration_options()
+        ui.set_challenge(s, "register", challenge)
+        return {"options": options}
+
+    def add_passkey(req):
+        if not pk.enabled:
+            return off()
+        s, err = account_session(req, write=True)
+        if err:
+            return err
+        if not ui.confirmed(s):
+            return _json(423, {"error": "Bitte zuerst das Passwort bestätigen."})
+        body = req.json()
+        name = str(body.get("name") or "").strip()
+        if not 1 <= len(name) <= 60:
+            return _json(422, {"error": "Bitte einen Namen mit 1 bis 60 Zeichen angeben."})
+        challenge = ui.take_challenge(s, "register")
+        try:
+            if challenge is None:
+                raise ValueError("expired")
+            pk.register(name, body.get("credential"), challenge)
+        except Exception:  # noqa: BLE001 - invalid, expired or replayed registration
+            return _json(422, {"error": "Der Passkey ließ sich nicht anlegen. Bitte versuche es noch einmal."})
+        return _json(201)
+
+    def delete_passkey(req):
+        if not pk.enabled:
+            return off()
+        s, err = account_session(req, write=True)
+        if err:
+            return err
+        if not ui.confirmed(s):
+            return _json(423, {"error": "Bitte zuerst das Passwort bestätigen."})
+        pk.delete(req.params["id"])
+        return _json(204)
+
+    def confirm(req):
+        s, err = account_session(req, write=True)
+        if err:
+            return err
+        if ui.blocked(req.remote):
+            return _json(429, {"error": "Zu viele Fehlversuche. Bitte warte einen Moment."})
+        if not ui.check(ui.user, str(req.json().get("password") or "")):
+            ui.failed(req.remote)
+            return _json(422, {"error": "Das Passwort ist falsch."})
+        s["confirmed_at"] = ui.clock()
+        return _json(204)
+
+    router.add("GET", "/account", account_page, auth="web")
+    router.add("GET", "/login/passkey/options", login_options, auth="web")
+    router.add("POST", "/login/passkey", login_passkey, auth="web")
+    router.add("GET", "/account/passkeys", list_passkeys, auth="web")
+    router.add("GET", "/account/passkeys/options", register_options, auth="web")
+    router.add("POST", "/account/passkeys", add_passkey, auth="web")
+    router.add("DELETE", "/account/passkeys/{id:[A-Za-z0-9_-]+}", delete_passkey, auth="web")
+    router.add("POST", "/account/confirm", confirm, auth="web")

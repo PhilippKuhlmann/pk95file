@@ -9,7 +9,12 @@ ARG DEBIAN_FRONTEND=noninteractive
 RUN apt-get update \
 	&& apt-get install -y --no-install-recommends \
 		samba samba-vfs-modules winbind libnss-winbind smbclient krb5-user python3-samba python3-bcrypt \
+		python3-cryptography python3-cbor2 python3-asn1crypto python3-openssl python3-pip \
 		iproute2 iputils-arping acl attr rsync procps tini tzdata ca-certificates \
+	# py_webauthn (passkeys of the web interface) is not packaged in Debian: its dependencies come from Debian above
+	&& pip install --no-deps --no-cache-dir --break-system-packages "webauthn>=2.2,<3" \
+	&& python3 -c "import webauthn" \
+	&& apt-get purge -y python3-pip && apt-get autoremove -y \
 	&& rm -rf /var/lib/apt/lists/* \
 	# The image ships no join: setup writes smb.conf and secrets into the volumes.
 	&& rm -f /etc/samba/smb.conf /etc/krb5.conf \
@@ -25,7 +30,7 @@ RUN mkdir -p /opt/pk95file/bin \
 	&& printf '#!/bin/sh\nexec python3 -m pk95file.dfree "$@"\n' > /opt/pk95file/bin/dfree \
 	&& chmod 755 /opt/pk95file/bin/dfree
 
-ARG VERSION=1.2.0
+ARG VERSION=1.3.0
 ENV PYTHONPATH=/opt/pk95file \
 	PYTHONUNBUFFERED=1 \
 	PYTHONDONTWRITEBYTECODE=1 \

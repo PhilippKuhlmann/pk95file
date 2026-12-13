@@ -77,7 +77,7 @@
     Benutzername
 </label>
                     <input
-        class="rounded-lg shadow-xs dark:bg-gray-700 dark:text-gray-100 disabled:opacity-60 border-gray-300 dark:border-gray-700 focus:border-cerulean-500 focus:ring-cerulean-500 mt-1.5 block w-full" id="username" type="text" name="username" value="__USERNAME__" autocomplete="username" required="required" autofocus="autofocus">
+        class="rounded-lg shadow-xs dark:bg-gray-700 dark:text-gray-100 disabled:opacity-60 border-gray-300 dark:border-gray-700 focus:border-cerulean-500 focus:ring-cerulean-500 mt-1.5 block w-full" id="username" type="text" name="username" value="__USERNAME__" autocomplete="username webauthn" required="required" autofocus="autofocus">
                 </div>
 
                 <div class="mt-5">
@@ -103,11 +103,32 @@
 </div>
                 </div>
 
+                <label for="remember_me" class="mt-5 inline-flex w-fit cursor-pointer items-center">
+                    <input id="remember_me" type="checkbox" name="remember" value="1"
+                        class="rounded border-gray-300 text-cerulean-600 shadow-xs focus:ring-cerulean-500">
+                    <span class="ml-2 text-sm text-gray-600 dark:text-gray-300">Angemeldet bleiben</span>
+                </label>
+
                 <button type="submit" class="items-center justify-center gap-1.5 rounded-lg font-DINPro-bold shadow-xs transition-colors focus:outline-hidden focus:ring-2 focus:ring-offset-2 disabled:opacity-50 dark:focus:ring-offset-gray-800 flex w-full px-4 py-2.5 bg-cerulean-600 text-white hover:bg-cerulean-700 focus:ring-cerulean-500 mt-7"
     >
     Anmelden
 </button>
             </form>
+
+            <div x-data="pk95PasskeyLogin" x-show="bereit" x-cloak data-passkey-login>
+                <div class="my-5 flex items-center gap-3 text-xs text-gray-500 dark:text-gray-400">
+                    <span class="h-px flex-1 bg-gray-200 dark:bg-gray-700"></span>oder<span class="h-px flex-1 bg-gray-200 dark:bg-gray-700"></span>
+                </div>
+                <button type="button" class="items-center justify-center gap-1.5 rounded-lg font-DINPro-bold shadow-xs transition-colors focus:outline-hidden focus:ring-2 focus:ring-offset-2 disabled:opacity-50 dark:focus:ring-offset-gray-800 flex w-full px-4 py-2.5 bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 focus:ring-cerulean-500 dark:bg-gray-700 dark:text-gray-200 dark:border-gray-600 dark:hover:bg-gray-600" x-on:click="anmelden()" x-bind:disabled="busy"
+    >
+    <svg class="w-5 h-5 h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"
+    stroke-width="1.5" aria-hidden="true">
+    <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 5.25a3 3 0 013 3m3 0a6 6 0 01-7.029 5.912c-.563-.097-1.159.026-1.563.43L10.5 17.25H8.25v2.25H6v2.25H2.25v-2.818c0-.597.237-1.17.659-1.591l6.499-6.499c.404-.404.527-1 .43-1.563A6 6 0 1121.75 8.25z" />
+</svg>
+Mit Passkey anmelden
+</button>
+                <p x-show="fehler" x-cloak x-text="fehler" role="alert" class="mt-3 text-sm text-red-600 dark:text-red-400"></p>
+            </div>
         </div>
 
                     <div class="border-t border-chathams-blue-100 px-6 py-4 text-sm leading-relaxed text-gray-500
