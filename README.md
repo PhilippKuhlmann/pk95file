@@ -210,7 +210,8 @@ Gruppen trägst du in den Freigaben als `DOMÄNE\Gruppe` ein.
   **Passkeys** an und entfernst sie dort; dafür fragt die Seite das Passwort ab, wenn die letzte Anmeldung mit Passwort
   länger als 15 Minuten her ist. Ohne `PK95_UI_URL` oder über reines HTTP gibt es keine Passkeys. Gespeichert werden
   sie im Datenvolume (`passkeys.json`).
-- **Angemeldet bleiben** hält die Anmeldung 30 Tage, sonst endet sie mit dem Browser.
+- **Angemeldet bleiben** hält die Anmeldung 30 Tage, auch über Neustarts und Updates des Containers (im Datenvolume,
+  `sessions.json`, nur der SHA-256-Hash des Cookies). Ohne Häkchen endet sie mit dem Browser oder dem Neustart.
 - Die Sitzung ist ein Cookie (`HttpOnly`, `SameSite=Strict`), jede Änderung braucht das CSRF-Token der Sitzung. Nach
   fünf Fehlversuchen in zehn Minuten sperrt die Anmeldung diese Adresse für den Rest der zehn Minuten.
 - Die Oberfläche läuft auf Port 8445 ohne TLS. Aus dem Netz nur hinter einem Reverse Proxy mit HTTPS erreichbar

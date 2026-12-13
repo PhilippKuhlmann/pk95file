@@ -22,6 +22,7 @@ from http.cookies import SimpleCookie
 from . import VERSION
 from .httpapi import Response
 from .passkeys import Passkeys
+from .store import load_json, save_json
 
 log = logging.getLogger("pk95file.web")
 
@@ -59,8 +60,16 @@ def _digest(value: str) -> bytes:
     return hashlib.sha256(value.encode("utf-8")).digest()
 
 
+def _key(sid: str) -> str:
+    """Sessions are kept under the SHA-256 of the cookie value; the value itself is never stored."""
+    return hashlib.sha256(sid.encode("utf-8")).hexdigest()
+
+
+SAVE_SLACK = 3600  # a remembered session's sliding expiry is written again once it moved by this much
+
+
 class WebUi:
-    def __init__(self, env=None, clock=time.monotonic, data_dir: str = ""):
+    def __init__(self, env=None, clock=time.time, data_dir: str = ""):
         env = os.environ if env is None else env
         self.user = (env.get("PK95_UI_USER") or "").strip() or "admin"
         self.password = env.get("PK95_UI_PASSWORD") or ""
@@ -69,9 +78,56 @@ class WebUi:
         self.url = (env.get("PK95_UI_URL") or "").strip()
         self.passkeys = Passkeys(data_dir or ".", self.url, user=self.user)
         self.clock = clock
+        # "Angemeldet bleiben" survives a restart (nightly updates): sessions.json in the data volume, 0600, with the
+        # hash of the cookie, the user and the expiry only. Sessions without it end with the process.
+        self.sessions_path = os.path.join(data_dir, "sessions.json") if data_dir else ""
         self._sessions: dict[str, dict] = {}
         self._fails: dict[str, list[float]] = {}
         self._lock = threading.Lock()
+        self._load_sessions()
+
+    # -- remembered sessions on disk -------------------------------------------------------------------------------
+    def _load_sessions(self) -> None:
+        if not self.sessions_path:
+            return
+        data = load_json(self.sessions_path, {})
+        now, dropped = self.clock(), False
+        for item in data.get("sessions", []) if isinstance(data, dict) else []:
+            try:
+                key, user, expires = str(item["key"]), str(item["user"]), float(item["expires"])
+            except (KeyError, TypeError, ValueError):
+                dropped = True
+                continue
+            if len(key) != 64 or expires < now or user != self.user:
+                dropped = True  # expired, or written for another PK95_UI_USER
+                continue
+            self._sessions[key] = {"id": key, "user": user, "authed": True, "csrf": secrets.token_urlsafe(32),
+                                   "remember": True, "confirmed_at": None, "challenge": None,
+                                   "expires": expires, "saved_expires": expires}
+        if dropped:
+            self._save_sessions()
+
+    def _save_sessions(self) -> None:
+        """Called with the lock held (or before the server runs)."""
+        if not self.sessions_path:
+            return
+        items = []
+        for key, s in self._sessions.items():
+            if s.get("remember") and s.get("authed"):
+                items.append({"key": key, "user": s["user"], "expires": int(s["expires"])})
+                s["saved_expires"] = s["expires"]
+        try:
+            save_json(self.sessions_path, {"sessions": items})
+        except OSError as exc:
+            log.error("web: cannot save the remembered sessions: %s", exc)
+
+    def _purge(self, now: float) -> bool:
+        """Drop expired sessions; True if a remembered one went (the file needs writing)."""
+        gone = [k for k, v in self._sessions.items() if v["expires"] < now]
+        remembered = any(self._sessions[k].get("remember") for k in gone)
+        for k in gone:
+            del self._sessions[k]
+        return remembered
 
     # -- credentials and login limit -----------------------------------------------------------------------------
     def check(self, user: str, password: str) -> bool:
@@ -114,29 +170,39 @@ class WebUi:
         if morsel is None:
             return None
         now = self.clock()
+        key = _key(morsel.value)
         with self._lock:
-            s = self._sessions.get(morsel.value)
+            s = self._sessions.get(key)
             if s is None or s["expires"] < now:
-                self._sessions.pop(morsel.value, None)
+                if self._sessions.pop(key, None) is not None and s.get("remember"):
+                    self._save_sessions()
                 return None
             s["expires"] = now + (REMEMBER_TTL if s.get("remember") else SESSION_TTL)
+            if s.get("remember") and s["expires"] - s.get("saved_expires", 0) > SAVE_SLACK:
+                self._save_sessions()
             return s
 
     def new_session(self, authed: bool, remember: bool = False) -> tuple[str, dict]:
+        """(cookie value, session); the session's "id" is the hash the server keeps, not the cookie value."""
         sid = secrets.token_urlsafe(32)
-        s = {"id": sid, "user": self.user if authed else "", "authed": authed, "csrf": secrets.token_urlsafe(32),
+        remember = bool(remember and authed)
+        key = _key(sid)
+        s = {"id": key, "user": self.user if authed else "", "authed": authed, "csrf": secrets.token_urlsafe(32),
              "remember": remember, "confirmed_at": None, "challenge": None,
              "expires": self.clock() + (REMEMBER_TTL if remember else SESSION_TTL)}
         with self._lock:
-            now = self.clock()
-            for k in [k for k, v in self._sessions.items() if v["expires"] < now]:
-                del self._sessions[k]
-            self._sessions[sid] = s
+            changed = self._purge(self.clock())
+            self._sessions[key] = s
+            if remember or changed:
+                self._save_sessions()
         return sid, s
 
-    def drop(self, sid: str) -> None:
+    def drop(self, key: str) -> None:
+        """End a session by its id (the hash, as in session["id"])."""
         with self._lock:
-            self._sessions.pop(sid, None)
+            s = self._sessions.pop(key, None)
+            if s is not None and s.get("remember"):
+                self._save_sessions()
 
     @staticmethod
     def csrf_ok(session: dict | None, given: str | None) -> bool:

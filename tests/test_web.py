@@ -171,6 +171,64 @@ class RememberTest(unittest.TestCase):
             server.shutdown(); server.server_close(); tmp.cleanup()
 
 
+    def test_remember_survives_restart(self):
+        import hashlib
+        import os
+        import time
+        env = {"PK95_UI_PASSWORD": PASSWORD}
+        server, tmp, ui = start(env)
+        data = tmp.name + "/data"
+        try:
+            port = server.server_address[1]
+            c = Client(port)
+            _, _, page = c.call("GET", "/login")
+            c.call("POST", "/login", form={"username": "admin", "password": PASSWORD, "csrf_token": c.csrf(page),
+                                          "remember": "1"})
+            remembered = c.cookie
+            d = Client(port)
+            d.login()  # without the checkbox
+            short = d.cookie
+            value = remembered.split("=", 1)[1]
+            path = data + "/sessions.json"
+            self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
+            raw = open(path, encoding="utf-8").read()
+            self.assertNotIn(value, raw)  # never the cookie value ...
+            self.assertNotIn(short.split("=", 1)[1], raw)
+            self.assertIn(hashlib.sha256(value.encode()).hexdigest(), raw)  # ... only its hash
+            self.assertEqual(len(json.loads(raw)["sessions"]), 1)  # the session without the checkbox is not kept
+
+            # restart: a new process reads the file
+            after = WebUi(env, data_dir=data)
+            s = after.session({"Cookie": remembered})
+            self.assertIsNotNone(s)
+            self.assertTrue(s["authed"] and s["remember"])
+            self.assertFalse(after.confirmed(s))  # a restart asks for the password again before changes
+            self.assertIsNone(after.session({"Cookie": short}))  # ended with the restart
+
+            # sign-out removes it from the file
+            after.drop(s["id"])
+            self.assertEqual(json.loads(open(path, encoding="utf-8").read())["sessions"], [])
+            self.assertIsNone(WebUi(env, data_dir=data).session({"Cookie": remembered}))
+
+            # expired sessions and those of another user are cleared away on start
+            fresh = WebUi(env, data_dir=data)
+            fresh.new_session(authed=True, remember=True)
+            self.assertEqual(len(json.loads(open(path, encoding="utf-8").read())["sessions"]), 1)
+            WebUi(env, clock=lambda: time.time() + 31 * 86400, data_dir=data)
+            self.assertEqual(json.loads(open(path, encoding="utf-8").read())["sessions"], [])
+        finally:
+            server.shutdown(); server.server_close(); tmp.cleanup()
+
+    def test_other_user_not_restored(self):
+        server, tmp, ui = start({"PK95_UI_PASSWORD": PASSWORD})
+        try:
+            sid, _ = ui.new_session(authed=True, remember=True)
+            other = WebUi({"PK95_UI_PASSWORD": PASSWORD, "PK95_UI_USER": "jemand"}, data_dir=tmp.name + "/data")
+            self.assertIsNone(other.session({"Cookie": "pk95file_session=" + sid}))
+        finally:
+            server.shutdown(); server.server_close(); tmp.cleanup()
+
+
 class PasskeyTest(unittest.TestCase):
     URL = "https://files.example.com"
 
