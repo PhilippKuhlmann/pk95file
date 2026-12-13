@@ -23,7 +23,7 @@ def main() -> int:
                     httpapi.MIN_TOKEN)
     app = App(cfg)
     app.boot()
-    ui = WebUi()
+    ui = WebUi(data_dir=cfg.data_dir)
     if ui.enabled:
         log.info("web interface on (user %s)", ui.user)
     server = httpapi.serve(cfg.listen_host, cfg.listen_port, routes.build(app, ui), cfg.token, cfg.core_mode, ui)

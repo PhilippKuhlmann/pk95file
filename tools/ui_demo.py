@@ -95,10 +95,20 @@ API = {"/api/setup": SETUP, "/api/status": STATUS, "/api/dashboard": DASHBOARD, 
 
 def main() -> int:
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8446
-    ui = web.WebUi({"PK95_UI_PASSWORD": "demo", "PK95_UI_USER": "admin"})
+    import tempfile
+    ui = web.WebUi({"PK95_UI_PASSWORD": "demo", "PK95_UI_USER": "admin", "PK95_UI_URL": "https://files.example.com"},
+                   data_dir=tempfile.mkdtemp(prefix="pk95file-demo-"))
+    ui.passkeys.list = lambda: [
+        {"id": "a1", "name": "MacBook", "authenticator": "iCloud-Schlüsselbund", "created_at": NOW // 1000 - 40 * 86400,
+         "last_used_at": NOW // 1000 - 3600},
+        {"id": "b2", "name": "Telefon", "authenticator": "Google Passwortmanager", "created_at": NOW // 1000 - 12 * 86400,
+         "last_used_at": 0}]
     _, demo = ui.new_session(authed=True)
     ui.session = lambda headers: demo  # demo: always signed in
     router = Router()
+    _, anon = ui.new_session(authed=False)
+    router.add("GET", "/demo-login", lambda req: Response(200, web.render_login(anon), "text/html; charset=utf-8"),
+               auth="web")
     web.register(router, ui)
     for route in router.routes:  # ?theme=dark|light sets Core's theme key before theme.js reads it
         if route.method == "GET" and route.auth == "web":

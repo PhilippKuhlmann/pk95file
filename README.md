@@ -105,7 +105,7 @@ Voraussetzungen:
 ```yaml
 services:
   file:
-    image: ghcr.io/philippkuhlmann/pk95-file:1.2.0
+    image: ghcr.io/philippkuhlmann/pk95-file:1.3.0
     container_name: pk95-file
     restart: unless-stopped
     network_mode: host
@@ -183,10 +183,11 @@ niemand).
 
 ```bash
 docker run -d --name pk95-file --restart unless-stopped --network host --cap-add NET_ADMIN --cap-add NET_RAW \
-  -e PK95_UI_USER=admin -e PK95_UI_PASSWORD='ein-langes-passwort' -e TZ=Europe/Berlin \
+  -e PK95_UI_USER=admin -e PK95_UI_PASSWORD='ein-langes-passwort' \
+  -e PK95_UI_URL=https://files.example.com -e TZ=Europe/Berlin \
   -v file_samba:/var/lib/samba -v file_config:/etc/samba -v file_data:/var/lib/pk95file \
   -v /srv/pk95/files:/srv/files \
-  ghcr.io/philippkuhlmann/pk95-file:1.2.0
+  ghcr.io/philippkuhlmann/pk95-file:1.3.0
 ```
 
 Oder in der `compose.yaml` von oben unter `environment:` ergänzen:
@@ -194,6 +195,7 @@ Oder in der `compose.yaml` von oben unter `environment:` ergänzen:
 ```yaml
       PK95_UI_USER: admin
       PK95_UI_PASSWORD: ein-langes-passwort        # oder PK95_UI_PASSWORD_HASH (bcrypt)
+      PK95_UI_URL: https://files.example.com     # für Passkeys: die HTTPS-Adresse der Oberfläche
 ```
 
 Dann `http://<Host>:8445/` öffnen und anmelden. Die Seite *Dateiserver* führt durch die Einrichtung: Domäne,
@@ -203,11 +205,28 @@ Gruppen trägst du in den Freigaben als `DOMÄNE\Gruppe` ein.
 - Statt des Passworts im Klartext geht ein bcrypt-Hash:
   `python3 -c 'import bcrypt; print(bcrypt.hashpw(b"ein-langes-passwort", bcrypt.gensalt()).decode())'`
   (in Compose jedes `$` als `$$` schreiben).
+- **Passkeys** (ab 1.3.0): Mit `PK95_UI_URL`, der HTTPS-Adresse, unter der die Oberfläche erreichbar ist (z. B.
+  hinter einem Reverse Proxy), bietet die Anmeldung „Mit Passkey anmelden“. Passkeys legst du im Benutzermenü unter
+  **Passkeys** an und entfernst sie dort; dafür fragt die Seite das Passwort ab, wenn die letzte Anmeldung mit Passwort
+  länger als 15 Minuten her ist. Ohne `PK95_UI_URL` oder über reines HTTP gibt es keine Passkeys. Gespeichert werden
+  sie im Datenvolume (`passkeys.json`).
+- **Angemeldet bleiben** hält die Anmeldung 30 Tage, auch über Neustarts und Updates des Containers (im Datenvolume,
+  `sessions.json`, nur der SHA-256-Hash des Cookies). Ohne Häkchen endet sie mit dem Browser oder dem Neustart.
 - Die Sitzung ist ein Cookie (`HttpOnly`, `SameSite=Strict`), jede Änderung braucht das CSRF-Token der Sitzung. Nach
   fünf Fehlversuchen in zehn Minuten sperrt die Anmeldung diese Adresse für den Rest der zehn Minuten.
 - Die Oberfläche läuft auf Port 8445 ohne TLS. Aus dem Netz nur hinter einem Reverse Proxy mit HTTPS erreichbar
   machen; sendet er `X-Forwarded-Proto: https`, bekommt das Cookie zusätzlich `Secure`.
 - Der API-Token (`PK95FILE_TOKEN`) funktioniert daneben weiter und kommt nie in den Browser.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/ui-login-dark.png">
+  <img alt="PK95 File: Anmeldung mit „Angemeldet bleiben“" src="docs/screenshots/ui-login-light.png">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/ui-account-dark.png">
+  <img alt="PK95 File: Seite Passkeys im Benutzermenü" src="docs/screenshots/ui-account-light.png">
+</picture>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/ui-shares-dark.png">
@@ -222,6 +241,7 @@ Gruppen trägst du in den Freigaben als `DOMÄNE\Gruppe` ein.
 | `PK95_UI_PASSWORD` | – | schaltet die eigene Weboberfläche ein: Passwort der Anmeldung |
 | `PK95_UI_PASSWORD_HASH` | – | statt `PK95_UI_PASSWORD`: bcrypt-Hash des Passworts |
 | `PK95_UI_USER` | `admin` | Benutzername der Anmeldung |
+| `PK95_UI_URL` | – | HTTPS-Adresse der Oberfläche, z. B. `https://files.example.com`; nötig für Passkeys |
 | `PK95FILE_DEFAULT_IP` | – | Adresse, die die Einrichtung vorschlägt; ohne Wert sucht die App eine freie Adresse nach der des Hosts |
 | `PK95FILE_LISTEN` | `0.0.0.0:8445` | Adresse und Port der API |
 | `PK95FILE_DATA_ROOT` | `/srv/files` | Datenordner im Container |
