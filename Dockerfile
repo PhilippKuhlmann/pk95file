@@ -9,12 +9,15 @@ ARG DEBIAN_FRONTEND=noninteractive
 RUN apt-get update \
 	&& apt-get install -y --no-install-recommends \
 		samba samba-vfs-modules winbind libnss-winbind smbclient krb5-user python3-samba python3-bcrypt \
-		python3-cryptography python3-cbor2 python3-asn1crypto python3-openssl python3-pip \
+		python3-venv \
 		iproute2 iputils-arping acl attr rsync procps tini tzdata ca-certificates \
-	# py_webauthn (passkeys of the web interface) is not packaged in Debian: its dependencies come from Debian above
-	&& pip install --no-deps --no-cache-dir --break-system-packages "webauthn>=2.2,<3" \
-	&& python3 -c "import webauthn" \
-	&& apt-get purge -y python3-pip && apt-get autoremove -y \
+	# py_webauthn (passkeys of the web interface) is not in Debian and needs a newer cryptography than trixie has.
+	# It gets its own venv that still sees the Debian packages (samba, bcrypt); only the app runs from it,
+	# samba-tool and the dfree script keep Debian's Python.
+	&& python3 -m venv --system-site-packages /opt/pk95file/venv \
+	&& /opt/pk95file/venv/bin/pip install --no-cache-dir "webauthn==3.0.1" \
+	&& /opt/pk95file/venv/bin/pip uninstall -y pip \
+	&& /opt/pk95file/venv/bin/python3 -c "import webauthn, bcrypt, samba" \
 	&& rm -rf /var/lib/apt/lists/* \
 	# The image ships no join: setup writes smb.conf and secrets into the volumes.
 	&& rm -f /etc/samba/smb.conf /etc/krb5.conf \
@@ -44,4 +47,4 @@ ENV PYTHONPATH=/opt/pk95file \
 VOLUME ["/var/lib/samba", "/etc/samba", "/var/lib/pk95file"]
 EXPOSE 8445 445
 STOPSIGNAL SIGTERM
-ENTRYPOINT ["/usr/bin/tini", "--", "python3", "-m", "pk95file"]
+ENTRYPOINT ["/usr/bin/tini", "--", "/opt/pk95file/venv/bin/python3", "-m", "pk95file"]

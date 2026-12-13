@@ -19,7 +19,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'  # Debian trixie's Python
-      - run: pip install pyflakes bcrypt webauthn
+      - run: pip install pyflakes bcrypt webauthn==3.0.1
       - run: python -m pyflakes pk95file tests
       - run: python -m unittest discover -s tests -t . -v
 
