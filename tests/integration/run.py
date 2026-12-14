@@ -152,7 +152,7 @@ def dc_a_records() -> str:
 
 
 def cleanup() -> None:
-    for c in ("ci-client", "ci-file", "ci-dc"):
+    for c in ("ci-demo", "ci-client", "ci-file", "ci-dc"):
         sh("docker", "rm", "-f", c)
     sh("docker", "network", "rm", NET)
 
@@ -494,7 +494,59 @@ def main() -> int:
     check(st == 200 and status["smbd"]["state"] == "backup" and fs("GET", "/core/health")[0] == 200,
           "Samba stopped for the backup, API still up", json.dumps(status)[:300])
     check({e["type"] for e in EVENTS} <= set(fs("GET", "/core/manifest")[1]["events"]), "events are in the manifest list")
+    demo()
     return 0
+
+
+def demo() -> None:
+    """The same image with nothing but PK95_DEMO=1: no capabilities, no host network, no Samba, empty volumes."""
+    import http.cookiejar
+    import re as _re
+    import urllib.parse
+    import urllib.request
+
+    res = sh("docker", "run", "-d", "--name", "ci-demo", "-p", "127.0.0.1:18446:8445", "-e", "PK95_DEMO=1",
+             "-e", "TZ=Europe/Berlin", FILE_IMAGE)
+    if not check(res.returncode == 0, "demo container started (PK95_DEMO=1 only)", res.stderr):
+        return
+    base = "http://127.0.0.1:18446"
+    jar = http.cookiejar.CookieJar()
+    web = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+
+    def get(path):
+        try:
+            with web.open(base + path, timeout=10) as r:
+                return r.status, r.read().decode()
+        except Exception as exc:  # noqa: BLE001
+            return 0, str(exc)
+
+    ok = wait(lambda: (lambda r: r[0] == 200 and '"ready"' in r[1])(get("/core/health")), 60, 1)
+    if not check(bool(ok), "demo: health ready"):
+        logs("demo")
+        return
+    st, page = get("/login")
+    csrf = _re.search(r'name="csrf_token" value="([^"]+)"', page)
+    check(st == 200 and "pk95-demo-2026" in page and csrf is not None, "demo: login page shows the demo account")
+    form = urllib.parse.urlencode({"username": "demo", "password": "pk95-demo-2026",
+                                   "csrf_token": csrf.group(1) if csrf else ""}).encode()
+    try:
+        with web.open(base + "/login", data=form, timeout=10) as r:
+            st, page = r.status, r.read().decode()
+    except Exception as exc:  # noqa: BLE001
+        st, page = 0, str(exc)
+    check(st == 200 and "data-demo-banner" in page, "demo: signed in, the page shows the banner")
+    st, body = get("/api/dashboard")
+    dash = json.loads(body) if st == 200 else {}
+    check(dash.get("shares") == 6 and dash.get("sessions") == 9, "demo: Muster GmbH's shares and sessions",
+          body[:300])
+    listing = ["find", "/var/lib/pk95file", "/srv/files", "/etc/samba", "/var/lib/samba", "-mindepth", "1",
+               "-printf", "%p %s %T@\\n"]
+    fresh = sh("docker", "run", "--rm", "--entrypoint", listing[0], FILE_IMAGE, *listing[1:])  # what the image ships
+    res = dexec("ci-demo", *listing)
+    check(res.returncode == 0 and fresh.returncode == 0 and sorted(res.stdout.splitlines()) == sorted(fresh.stdout.splitlines()),
+          "demo: the volumes are as the image ships them", f"demo: {res.stdout[-300:]} image: {fresh.stdout[-300:]}")
+    res = dexec("ci-demo", "pgrep", "-l", "smbd|winbindd|nmbd")
+    check(res.stdout.strip() == "", "demo: no Samba process", res.stdout)
 
 
 if __name__ == "__main__":

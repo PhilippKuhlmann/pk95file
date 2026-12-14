@@ -31,6 +31,11 @@ NAME_RE = re.compile(r"^@GMT-\d{4}\.\d{2}\.\d{2}-\d{2}\.\d{2}\.\d{2}$")
 RSYNC_TIMEOUT = 6 * 3600
 
 
+def rsync(argv: list[str]) -> subprocess.CompletedProcess:
+    """One rsync run (the demo replaces this with a fake copy)."""
+    return subprocess.run(argv, capture_output=True, text=True, timeout=RSYNC_TIMEOUT)
+
+
 def snap_id(at: datetime) -> str:
     return at.astimezone(timezone.utc).strftime(FORMAT)
 
@@ -189,7 +194,7 @@ class Snapshots:
             argv += [src, tmp + "/"]
             started = time.monotonic()
             try:
-                res = subprocess.run(argv, capture_output=True, text=True, timeout=RSYNC_TIMEOUT)
+                res = rsync(argv)
             except subprocess.TimeoutExpired:
                 shutil.rmtree(tmp, ignore_errors=True)
                 raise RuntimeError("rsync brauchte länger als 6 Stunden.") from None

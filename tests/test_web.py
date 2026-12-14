@@ -163,6 +163,8 @@ class RememberTest(unittest.TestCase):
             username = re.search(r'<input[^>]*id="username"[^>]*>', page).group(0)
             self.assertIn('autocomplete="username"', username)
             self.assertNotIn("webauthn", username)  # the passkey is offered only by the button below, not in the field
+            self.assertNotIn("PK95:DEMO", page)  # outside the demo: no login hint and no banner
+            self.assertNotIn("data-demo", page)
             _, resp, _ = c.call("POST", "/login", form={"username": "admin", "password": PASSWORD, "csrf_token": c.csrf(page),
                                                        "remember": "1"})
             self.assertIn("Max-Age=2592000", resp.getheader("Set-Cookie"))

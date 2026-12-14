@@ -2,4 +2,4 @@
 
 import os
 
-VERSION = os.environ.get("PK95FILE_VERSION", "") or "1.3.1"
+VERSION = os.environ.get("PK95FILE_VERSION", "") or "1.4.0"

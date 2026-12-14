@@ -105,7 +105,7 @@ Voraussetzungen:
 ```yaml
 services:
   file:
-    image: ghcr.io/philippkuhlmann/pk95-file:1.3.1
+    image: ghcr.io/philippkuhlmann/pk95-file:1.4.0
     container_name: pk95-file
     restart: unless-stopped
     network_mode: host
@@ -187,7 +187,7 @@ docker run -d --name pk95-file --restart unless-stopped --network host --cap-add
   -e PK95_UI_URL=https://files.example.com -e TZ=Europe/Berlin \
   -v file_samba:/var/lib/samba -v file_config:/etc/samba -v file_data:/var/lib/pk95file \
   -v /srv/pk95/files:/srv/files \
-  ghcr.io/philippkuhlmann/pk95-file:1.3.1
+  ghcr.io/philippkuhlmann/pk95-file:1.4.0
 ```
 
 Oder in der `compose.yaml` von oben unter `environment:` ergänzen:
@@ -233,6 +233,26 @@ Gruppen trägst du in den Freigaben als `DOMÄNE\Gruppe` ein.
   <img alt="PK95 File: eigene Weboberfläche, Seite Freigaben" src="docs/screenshots/ui-shares-light.png">
 </picture>
 
+## Demo
+
+Mit `PK95_DEMO=1` läuft PK95 File als Demo mit den Beispieldaten der Muster GmbH: sechs Freigaben mit Rechten,
+Kontingenten, Vorgängerversionen und Papierkorb, dazu Sitzungen und offene Dateien. Es gibt kein Samba, keinen
+Domänenbeitritt und keine Verbindung nach außen. Gedacht für die Demo auf der PK95-Webseite und für Screenshots.
+
+```bash
+docker run --rm -p 8445:8445 -e PK95_DEMO=1 ghcr.io/philippkuhlmann/pk95-file:1.4.0
+```
+
+Dann `http://localhost:8445/` öffnen und mit Benutzer `demo`, Passwort `pk95-demo-2026` anmelden.
+
+- **Nichts ist echt.** Samba, winbind, die Serveradresse, die NT-Rechte, rsync und der Plattenplatz sind in der App
+  nachgebildet. Oberfläche, API und Hintergrundjobs laufen wie sonst: Freigaben anlegen, Rechte ändern, „Jetzt
+  sichern“, Papierkorb leeren, Sitzungen trennen.
+- **Bei jedem Start frisch**, in einem temporären Verzeichnis, nie in den Volumes. Ein Neustart setzt alles zurück.
+- **Gesperrt** mit „In der Demo nicht möglich.“: Passkeys (die Liste bleibt leer). Die Anmeldesperre nach
+  Fehlversuchen bleibt an.
+- Kein `--network host`, kein `NET_ADMIN` und keine Volumes nötig. Unter PK95 Core wirkt `PK95_DEMO` nicht.
+
 ## Konfiguration
 
 | Variable | Standard | Bedeutung |
@@ -242,6 +262,7 @@ Gruppen trägst du in den Freigaben als `DOMÄNE\Gruppe` ein.
 | `PK95_UI_PASSWORD_HASH` | – | statt `PK95_UI_PASSWORD`: bcrypt-Hash des Passworts |
 | `PK95_UI_USER` | `admin` | Benutzername der Anmeldung |
 | `PK95_UI_URL` | – | HTTPS-Adresse der Oberfläche, z. B. `https://files.example.com`; nötig für Passkeys |
+| `PK95_DEMO` | – | `1`: Demo mit Beispieldaten, ohne Samba und ohne Verbindung nach außen (siehe [Demo](#demo)) |
 | `PK95FILE_DEFAULT_IP` | – | Adresse, die die Einrichtung vorschlägt; ohne Wert sucht die App eine freie Adresse nach der des Hosts |
 | `PK95FILE_LISTEN` | `0.0.0.0:8445` | Adresse und Port der API |
 | `PK95FILE_DATA_ROOT` | `/srv/files` | Datenordner im Container |
