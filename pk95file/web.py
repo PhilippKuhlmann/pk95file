@@ -19,7 +19,7 @@ import threading
 import time
 from http.cookies import SimpleCookie
 
-from . import VERSION
+from . import VERSION, demo as demo_mode
 from .httpapi import Response
 from .passkeys import Passkeys
 from .store import load_json, save_json
@@ -69,13 +69,16 @@ SAVE_SLACK = 3600  # a remembered session's sliding expiry is written again once
 
 
 class WebUi:
-    def __init__(self, env=None, clock=time.time, data_dir: str = ""):
+    def __init__(self, env=None, clock=time.time, data_dir: str = "", demo: bool = False):
         env = os.environ if env is None else env
+        self.demo = demo
         self.user = (env.get("PK95_UI_USER") or "").strip() or "admin"
         self.password = env.get("PK95_UI_PASSWORD") or ""
         self.password_hash = (env.get("PK95_UI_PASSWORD_HASH") or "").strip()
-        self.enabled = bool(self.password or self.password_hash)
         self.url = (env.get("PK95_UI_URL") or "").strip()
+        if demo:  # the demo has its own login and no passkeys (ui-kit/README → Demo mode)
+            self.user, self.password, self.password_hash, self.url = demo_mode.USER, demo_mode.PASSWORD, "", ""
+        self.enabled = bool(self.password or self.password_hash)
         self.passkeys = Passkeys(data_dir or ".", self.url, user=self.user)
         self.clock = clock
         # "Angemeldet bleiben" survives a restart (nightly updates): sessions.json in the data volume, 0600, with the
@@ -249,6 +252,13 @@ def _between(text: str, start: str, end: str, inner: str) -> str:
     return pat.sub(lambda m: inner, text, count=1)
 
 
+def _demo_blocks(text: str, demo: bool) -> str:
+    """The PK95:DEMO blocks (login hint, banner): shown in demo mode, left out otherwise."""
+    if demo:
+        return re.sub(r"[ \t]*<!-- /?PK95:DEMO[^>]*-->\n?", "", text)
+    return re.sub(r"[ \t]*<!-- PK95:DEMO.*?<!-- /PK95:DEMO -->\n?", "", text, flags=re.S)
+
+
 def nav(current: str) -> str:
     items = []
     for key, path, label, icon in PAGES:
@@ -262,31 +272,32 @@ def nav(current: str) -> str:
     return "\n".join(items)
 
 
-def render_page(key: str, session: dict) -> str:
+def render_page(key: str, session: dict, demo: bool = False) -> str:
     title = next(p[2] for p in PAGES if p[0] == key)
     user = session["user"]
     page = _fill(_read("layout.html"), {"APP_ID": "file", "APP_NAME": "File", "VERSION": VERSION, "TITLE": title,
                                          "USER": user, "USER_INITIALS": user[:2].upper(), "CSRF": session["csrf"]})
     page = re.sub(r"[ \t]*<!-- PK95:HEAD[^>]*-->", '    <script src="/static/file.js" defer></script>', page, count=1)
     page = _between(page, "PK95:NAV", "PK95:NAV", nav(key))
-    return _between(page, "PK95:CONTENT", "PK95:CONTENT", _read("pages", f"{key}.html"))
+    return _demo_blocks(_between(page, "PK95:CONTENT", "PK95:CONTENT", _read("pages", f"{key}.html")), demo)
 
 
-def render_account(session: dict) -> str:
+def render_account(session: dict, demo: bool = False) -> str:
     user = session["user"]
     page = _fill(_read("account.html"), {"APP_ID": "file", "APP_NAME": "File", "VERSION": VERSION, "TITLE": "Passkeys",
                                           "USER": user, "USER_INITIALS": user[:2].upper(), "CSRF": session["csrf"]})
     page = re.sub(r"[ \t]*<!-- PK95:HEAD[^>]*-->", '    <script src="/static/file.js" defer></script>', page, count=1)
-    return _between(page, "PK95:NAV", "PK95:NAV", nav(""))
+    return _demo_blocks(_between(page, "PK95:NAV", "PK95:NAV", nav("")), demo)
 
 
-def render_login(session: dict, username: str = "", error: str = "") -> str:
+def render_login(session: dict, username: str = "", error: str = "", demo: bool = False) -> str:
     page = _fill(_read("login.html"), {"APP_ID": "file", "APP_NAME": "File", "VERSION": VERSION,
                                         "CSRF": session["csrf"], "USERNAME": username, "ERROR": error,
                                         "APP_TAGLINE": TAGLINE, "TITLE": "Anmeldung"})
     if not error:
         page = _between(page, "PK95:ERROR", "PK95:ERROR", "")
-    return page.replace("<!-- PK95:ERROR (only after a failed login) -->", "").replace("<!-- /PK95:ERROR -->", "")
+    page = page.replace("<!-- PK95:ERROR (only after a failed login) -->", "").replace("<!-- /PK95:ERROR -->", "")
+    return _demo_blocks(page, demo)
 
 
 def _html(body: str, status: int = 200, headers: list | None = None) -> Response:
@@ -317,7 +328,7 @@ def register(router, ui: WebUi) -> None:
             s = req.session
             if not (s and s.get("authed")):
                 return _redirect("/login")
-            return _html(render_page(key, s))
+            return _html(render_page(key, s, ui.demo))
         return handler
 
     for key, path, _label, _icon in PAGES:
@@ -331,7 +342,7 @@ def register(router, ui: WebUi) -> None:
         if s is None:
             sid, s = ui.new_session(authed=False)
             headers.append(ui.cookie(sid, req.headers))
-        return _html(render_login(s), headers=headers)
+        return _html(render_login(s, demo=ui.demo), headers=headers)
 
     def login(req):
         s = req.session
@@ -339,17 +350,17 @@ def register(router, ui: WebUi) -> None:
         username = str(form.get("username", ""))[:200]
         if s is None or not ui.csrf_ok(s, form.get("csrf_token")):
             sid, s = ui.new_session(authed=False)
-            return _html(render_login(s, username, "Die Anmeldeseite war abgelaufen. Bitte erneut anmelden."), 403,
+            return _html(render_login(s, username, "Die Anmeldeseite war abgelaufen. Bitte erneut anmelden.", ui.demo), 403,
                          [ui.cookie(sid, req.headers)])
         wait = ui.blocked(req.remote)
         if wait:
             minutes = max(1, (wait + 59) // 60)
             return _html(render_login(s, username, f"Zu viele Fehlversuche. Bitte in {minutes} Minuten erneut "
-                                                   "versuchen."), 429)
+                                                   "versuchen.", ui.demo), 429)
         if not ui.check(username, str(form.get("password", ""))):
             ui.failed(req.remote)
             log.warning("web: failed login for %r from %s", username, req.remote)
-            return _html(render_login(s, username, "Benutzername oder Passwort ist falsch."), 401)
+            return _html(render_login(s, username, "Benutzername oder Passwort ist falsch.", ui.demo), 401)
         remember = str(form.get("remember", "")) == "1"
         ui.drop(s["id"])  # a new session id after the login (no fixation)
         sid, new = ui.new_session(authed=True, remember=remember)
@@ -397,7 +408,7 @@ def register_passkeys(router, ui: WebUi) -> None:
         s = req.session
         if not (s and s.get("authed")):
             return _redirect("/login")
-        return _html(render_account(s))
+        return _html(render_account(s, ui.demo))
 
     def login_options(req):
         if not pk.enabled:
@@ -496,11 +507,21 @@ def register_passkeys(router, ui: WebUi) -> None:
         s["confirmed_at"] = ui.clock()
         return _json(204)
 
+    def locked(req):  # passkeys are locked in the demo: the list shows none, everything else is refused
+        return _json(403, {"error": demo_mode.LOCKED})
+
+    def demo_list(req):
+        _s, err = account_session(req, write=False)
+        return err or []
+
+    def lock(handler):
+        return locked if ui.demo else handler
+
     router.add("GET", "/account", account_page, auth="web")
-    router.add("GET", "/login/passkey/options", login_options, auth="web")
-    router.add("POST", "/login/passkey", login_passkey, auth="web")
-    router.add("GET", "/account/passkeys", list_passkeys, auth="web")
-    router.add("GET", "/account/passkeys/options", register_options, auth="web")
-    router.add("POST", "/account/passkeys", add_passkey, auth="web")
-    router.add("DELETE", "/account/passkeys/{id:[A-Za-z0-9_-]+}", delete_passkey, auth="web")
+    router.add("GET", "/login/passkey/options", lock(login_options), auth="web")
+    router.add("POST", "/login/passkey", lock(login_passkey), auth="web")
+    router.add("GET", "/account/passkeys", demo_list if ui.demo else list_passkeys, auth="web")
+    router.add("GET", "/account/passkeys/options", lock(register_options), auth="web")
+    router.add("POST", "/account/passkeys", lock(add_passkey), auth="web")
+    router.add("DELETE", "/account/passkeys/{id:[A-Za-z0-9_-]+}", lock(delete_passkey), auth="web")
     router.add("POST", "/account/confirm", confirm, auth="web")

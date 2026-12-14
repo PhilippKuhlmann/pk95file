@@ -18,6 +18,14 @@ from .errors import not_found
 CACHE = 2.0
 
 
+def end_process(pid: int) -> None:
+    """Ends one client's smbd (the demo replaces this)."""
+    try:
+        os.kill(pid, signal.SIGTERM)  # Windows reconnects on next access
+    except ProcessLookupError:
+        pass
+
+
 def _ms(value) -> int:
     """ISO time from smbstatus ("2026-11-26T07:01:02.123456+01:00") to Unix ms, 0 if unknown (pure)."""
     if not isinstance(value, str) or not value:
@@ -116,10 +124,7 @@ class Sessions:
             self._cache = (0.0, {})
         for s in parse_sessions(samba.smbstatus()):
             if s["id"] == session_id and s["pid"] > 1:
-                try:
-                    os.kill(s["pid"], signal.SIGTERM)  # ends that client's smbd; Windows reconnects on next access
-                except ProcessLookupError:
-                    pass
+                end_process(s["pid"])
                 return
         raise not_found("Unbekannte Sitzung.")
 

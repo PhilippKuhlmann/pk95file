@@ -7,7 +7,7 @@ import signal
 import sys
 import threading
 
-from . import VERSION, config, httpapi, routes
+from . import VERSION, config, demo, httpapi, routes
 from .app import App
 from .web import WebUi
 
@@ -18,12 +18,19 @@ def main() -> int:
     logging.basicConfig(level=logging.INFO, stream=sys.stdout,
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     cfg = config.load()
+    demo_root = ""
+    if demo.enabled():
+        if cfg.core_mode:
+            log.warning("PK95_DEMO is ignored under PK95 Core")
+        else:
+            demo_root = demo.start(cfg)
+            log.warning("DEMO MODE: example data in a temporary folder, nothing leaves the app (login %s)", demo.USER)
     if cfg.core_mode and len(cfg.token) < httpapi.MIN_TOKEN:
         log.warning("PK95_CORE_TOKEN is missing or shorter than %d characters: every API call will get 401",
                     httpapi.MIN_TOKEN)
     app = App(cfg)
     app.boot()
-    ui = WebUi(data_dir=cfg.data_dir)
+    ui = WebUi(data_dir=cfg.data_dir, demo=bool(demo_root))
     if ui.enabled:
         log.info("web interface on (user %s)", ui.user)
     server = httpapi.serve(cfg.listen_host, cfg.listen_port, routes.build(app, ui), cfg.token, cfg.core_mode, ui)
@@ -41,6 +48,8 @@ def main() -> int:
     finally:
         app.shutdown()
         server.server_close()
+        if demo_root:
+            demo.stop(demo_root)
     return 0
 
 
