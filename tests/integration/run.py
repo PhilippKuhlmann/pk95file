@@ -539,9 +539,12 @@ def demo() -> None:
     dash = json.loads(body) if st == 200 else {}
     check(dash.get("shares") == 6 and dash.get("sessions") == 9, "demo: Muster GmbH's shares and sessions",
           body[:300])
-    res = dexec("ci-demo", "find", "/var/lib/pk95file", "/srv/files", "/etc/samba", "/var/lib/samba", "-mindepth", "1",
-                "!", "-path", "/var/lib/samba/private")  # the image's empty private folder
-    check(res.returncode == 0 and res.stdout.strip() == "", "demo: nothing in the volumes", res.stdout[-300:])
+    listing = ["find", "/var/lib/pk95file", "/srv/files", "/etc/samba", "/var/lib/samba", "-mindepth", "1",
+               "-printf", "%p %s %T@\\n"]
+    fresh = sh("docker", "run", "--rm", "--entrypoint", listing[0], FILE_IMAGE, *listing[1:])  # what the image ships
+    res = dexec("ci-demo", *listing)
+    check(res.returncode == 0 and fresh.returncode == 0 and sorted(res.stdout.splitlines()) == sorted(fresh.stdout.splitlines()),
+          "demo: the volumes are as the image ships them", f"demo: {res.stdout[-300:]} image: {fresh.stdout[-300:]}")
     res = dexec("ci-demo", "pgrep", "-l", "smbd|winbindd|nmbd")
     check(res.stdout.strip() == "", "demo: no Samba process", res.stdout)
 
