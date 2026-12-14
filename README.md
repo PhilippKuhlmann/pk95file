@@ -105,7 +105,7 @@ Voraussetzungen:
 ```yaml
 services:
   file:
-    image: ghcr.io/philippkuhlmann/pk95-file:1.3.0
+    image: ghcr.io/philippkuhlmann/pk95-file:1.3.1
     container_name: pk95-file
     restart: unless-stopped
     network_mode: host
@@ -187,7 +187,7 @@ docker run -d --name pk95-file --restart unless-stopped --network host --cap-add
   -e PK95_UI_URL=https://files.example.com -e TZ=Europe/Berlin \
   -v file_samba:/var/lib/samba -v file_config:/etc/samba -v file_data:/var/lib/pk95file \
   -v /srv/pk95/files:/srv/files \
-  ghcr.io/philippkuhlmann/pk95-file:1.3.0
+  ghcr.io/philippkuhlmann/pk95-file:1.3.1
 ```
 
 Oder in der `compose.yaml` von oben unter `environment:` ergänzen:
