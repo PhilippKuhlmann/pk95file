@@ -31,7 +31,7 @@ TOTAL_BYTES = 2 * 1024 ** 4          # 2 TiB mount point
 SYSTEM_BYTES = int(6.8 * GIB)        # what else lies on it
 
 # -- the network and the domain (example values) ----------------------------------------------------------------------
-NET = "192.0.2"                      # RFC 5737
+NET = "192.168.10"                   # the Muster GmbH LAN, as in Core's FileDemo.php
 DOMAIN_SID = "S-1-5-21-2847163950-1093826457-3920571846"
 REALM = "ad.muster.example"
 WORKGROUP = "MUSTER"

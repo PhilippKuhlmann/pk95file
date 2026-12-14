@@ -12,7 +12,10 @@ import tempfile
 import time
 import unittest
 
-from test_web import Client
+try:
+    from tests.test_web import Client  # CI: discover -s tests -t .
+except ImportError:
+    from test_web import Client
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -145,7 +148,7 @@ class DemoTest(unittest.TestCase):
         self.assertEqual(rec["total"], 5)
         _, use = self.api("GET", "/api/usage")
         self.assertEqual(use["filesystem"]["path"], "/srv/files")
-        _, check = self.api("GET", "/api/setup/ip-check?ip=192.0.2.10")
+        _, check = self.api("GET", "/api/setup/ip-check?ip=192.168.10.10")
         self.assertFalse(check["ok"])
         _, owners = self.api("GET", "/api/shares/Buchhaltung/usage/owners")
         self.assertTrue(owners["items"][0]["name"].startswith("MUSTER\\"))
