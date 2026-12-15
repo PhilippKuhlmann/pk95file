@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlsplit
 
+from . import demo
 from .errors import ApiError
 
 log = logging.getLogger("pk95file.http")
@@ -74,6 +75,7 @@ class Route:
     handler: object
     auth: bool | str = True  # True: Bearer token (or a web session on /api/*), False: none, "web": the handler checks
     form: bool = False       # also accepts application/x-www-form-urlencoded (login and logout forms)
+    path: str = ""           # as declared, e.g. /api/shares/{name:[^/]+}
 
 
 def compile_path(path: str) -> re.Pattern:
@@ -99,7 +101,7 @@ class Router:
 
     def add(self, method: str, path: str, handler, auth: bool | str = True, form: bool = False) -> None:
         """path uses {name} for one segment, {name:regex} for a custom pattern (braces may nest)."""
-        self.routes.append(Route(method, compile_path(path), handler, auth, form))
+        self.routes.append(Route(method, compile_path(path), handler, auth, form, path))
 
     def match(self, method: str, path: str):
         allowed = []
@@ -182,6 +184,13 @@ def make_handler(router: Router, token: str, core_mode: bool, web=None):
                     self.wfile.write(body)
                     return
                 self._error(404, "Nicht gefunden.")
+                return
+
+            if web is not None and web.demo and demo.write_locked(method, path):  # the demo is read-only
+                if self.headers.get("Transfer-Encoding"):
+                    self.close_connection = True  # the body stays unread
+                self._drain()
+                self._error(403, demo.LOCKED)
                 return
 
             session = web.session(self.headers) if ui else None

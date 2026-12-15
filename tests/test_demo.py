@@ -1,9 +1,11 @@
 """Demo mode (PK95_DEMO=1): the real app in a child process, with a guard that refuses and records every started
-program and every network connection. Pages, API and writes work; nothing leaves the app, nothing lands in the data
-volume, and the temporary folder is gone after the stop."""
+program and every network connection. Pages and API can be read, every write is refused (the route table is walked, so a
+new route is covered by itself); nothing leaves the app, nothing lands in the data volume, and the temporary folder is
+gone after the stop."""
 
 import json
 import os
+import re
 import signal
 import socket
 import subprocess
@@ -18,6 +20,19 @@ except ImportError:
     from test_web import Client
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+
+from pk95file import demo, routes  # noqa: E402
+from pk95file.web import WebUi  # noqa: E402
+
+LOCKED = {"error": "In der Demo nicht möglich."}
+# what each write would need to succeed: without the guard these change the data (other routes get {})
+BODIES = {
+    ("POST", "/api/shares"): {"name": "Projekte", "permissions": [{"name": "MUSTER\\Technik", "access": "change"}]},
+    ("PUT", "/api/shares/Technik"): {"comment": "geändert"},
+    ("PUT", "/api/settings"): {"macos": False},
+    ("POST", "/api/join"): {"join_user": "Administrator", "join_password": "Beispiel-1"},
+}
 
 GUARD = r"""
 import json, os, runpy, socket, subprocess
@@ -96,13 +111,73 @@ class DemoTest(unittest.TestCase):
         status, _, raw = self.c.call(method, path, body=body, headers={"X-CSRF-Token": self.csrf} if method != "GET" else None)
         return status, json.loads(raw) if raw.strip() else None
 
-    def wait_job(self, job_id):
-        for _ in range(50):
-            _, job = self.api("GET", f"/api/jobs/{job_id}")
-            if job["state"] in ("done", "failed"):
-                return job
-            time.sleep(0.2)
-        self.fail("job did not finish")
+    def login(self):
+        _, _, page = self.c.call("GET", "/login")
+        status, _, _ = self.c.call("POST", "/login", form={"username": "demo", "password": "pk95-demo-2026",
+                                                           "csrf_token": self.c.csrf(page)})
+        self.assertEqual(status, 303)
+        _, _, page = self.c.call("GET", "/account")
+        self.csrf = self.c.csrf(page)
+
+    def route_table(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            return routes.build(None, WebUi({}, data_dir=tmp, demo=True)).routes  # handlers are never called
+
+    def data(self) -> dict:
+        """All the data a visitor could change: the API's answers and the files in the demo folder."""
+        out = {p: self.api("GET", p) for p in ("/api/setup", "/api/settings", "/api/shares", "/api/sessions",
+                                               "/api/open-files", "/api/jobs", "/api/orphans")}
+        for share in [s["name"] for s in out["/api/shares"][1]["items"]]:
+            for sub in ("snapshots", "recycle"):
+                out[f"{share}/{sub}"] = self.api("GET", f"/api/shares/{share}/{sub}")
+        for base, dirs, files in os.walk(f"{self.tmp.name}/tmp"):
+            for n in dirs + files:
+                st = os.lstat(os.path.join(base, n))
+                if n != "sessions.json":  # the web sessions, not data
+                    out[os.path.join(base, n)] = (st.st_mode, st.st_size if n in files else 0)
+        for n in ("data", "files"):
+            out[n] = os.listdir(f"{self.tmp.name}/{n}")
+        return out
+
+    def test_read_only(self):
+        self.start()
+        self.login()
+        snap = self.api("GET", "/api/shares/Technik/snapshots")[1]["items"][0]["id"]
+        before = self.data()
+        anonymous = Client(self.port)
+        calls = []
+        for r in self.route_table():
+            if r.method in ("GET", "HEAD") or (r.method, r.path) in demo.ALLOWED_WRITES:
+                continue
+            sample = {"name": "Technik", "snap": snap, "id": "41000"}
+            # {name} or {name:regex} (braces may nest); a new parameter needs a sample here
+            path = re.sub(r"\{(\w+)(?::(?:[^{}]|\{[^{}]*\})*)?\}", lambda m: sample[m[1]], r.path)
+            self.assertTrue(r.pattern.match(path), (r.path, path))
+            calls.append((r.method, path))
+        self.assertIn(("DELETE", f"/api/shares/Technik/snapshots/{snap}"), calls)
+        self.assertGreaterEqual(len(calls), 15)
+        for method, path in calls:
+            body = BODIES.get((method, path), {})
+            self.assertEqual(self.api(method, path, body), (403, LOCKED), f"{method} {path}")
+            # no login, no CSRF token: the same answer, the handler is never reached
+            status, _, raw = anonymous.call(method, path, body=body)
+            self.assertEqual((status, json.loads(raw)), (403, LOCKED), f"{method} {path} without login")
+        self.assertEqual(self.api("DELETE", "/api/shares/Technik?delete_data=1"), (403, LOCKED))
+        self.assertEqual(self.data(), before)
+
+    def test_allowed_writes(self):
+        self.assertEqual(demo.ALLOWED_WRITES, {("POST", "/login"), ("POST", "/logout"), ("POST", "/account/confirm")})
+        table = {(r.method, r.path) for r in self.route_table()}
+        self.assertLessEqual(demo.ALLOWED_WRITES, table)  # no stale entry
+        self.start()
+        self.login()  # POST /login
+        before = self.data()
+        self.assertEqual(self.api("POST", "/account/confirm", {"password": "falsch"})[0], 422)
+        self.assertEqual(self.api("POST", "/account/confirm", {"password": "pk95-demo-2026"}), (204, None))
+        self.assertEqual(self.data(), before)
+        status, _, _ = self.c.call("POST", "/logout", form={"csrf_token": self.csrf})
+        self.assertEqual(status, 303)
+        self.assertEqual(self.api("GET", "/api/shares")[0], 401)
 
     def test_demo(self):
         health = self.start()
@@ -153,35 +228,9 @@ class DemoTest(unittest.TestCase):
         _, owners = self.api("GET", "/api/shares/Buchhaltung/usage/owners")
         self.assertTrue(owners["items"][0]["name"].startswith("MUSTER\\"))
 
-        # changes work against the fakes
-        status, body = self.api("PUT", "/api/settings", {"macos": False})
-        self.assertEqual((status, body["macos"]), (200, False))
-        status, body = self.api("POST", "/api/shares", {"name": "Projekte", "permissions": [
-            {"name": "MUSTER\\Technik", "access": "change"}]})
-        self.assertEqual(status, 201, body)
-        self.assertEqual(body["permissions"][0]["sid"], "S-1-5-21-2847163950-1093826457-3920571846-1106")
-        status, body = self.api("POST", "/api/shares/Technik/snapshots")
-        self.assertEqual(status, 202)
-        self.assertEqual(self.wait_job(body["job"]["id"])["state"], "done")
-        status, body = self.api("POST", "/api/shares/Buchhaltung/recycle/empty", {})
-        self.assertEqual(status, 202, body)
-        self.wait_job(body["job"]["id"])
-        self.assertEqual(self.api("GET", "/api/shares/Buchhaltung/recycle")[1]["total"], 0)
-        status, _ = self.api("DELETE", "/api/sessions/41000")
-        self.assertEqual(status, 204)
-        self.assertEqual(self.api("GET", "/api/sessions")[1]["total"], 8)
-        self.assertEqual(self.api("POST", "/api/setup", {})[0], 409)
-        status, body = self.api("POST", "/api/join", {"join_user": "Administrator", "join_password": "Beispiel-1"})
-        self.assertEqual(status, 202, body)
-        for _ in range(50):
-            if self.api("GET", "/api/setup")[1]["state"] == "ready":
-                break
-            time.sleep(0.2)
-        self.assertEqual(self.api("GET", "/api/setup")[1]["state"], "ready")
-
         # passkeys are locked
         self.assertEqual(self.api("GET", "/account/passkeys"), (200, []))
-        self.assertEqual(self.api("GET", "/account/passkeys/options"), (403, {"error": "In der Demo nicht möglich."}))
+        self.assertEqual(self.api("GET", "/account/passkeys/options"), (403, LOCKED))
         self.assertEqual(self.api("POST", "/account/passkeys", {"name": "x", "credential": {}})[0], 403)
         self.assertEqual(self.api("GET", "/login/passkey/options")[0], 403)
 

@@ -507,7 +507,7 @@ def register_passkeys(router, ui: WebUi) -> None:
         s["confirmed_at"] = ui.clock()
         return _json(204)
 
-    def locked(req):  # passkeys are locked in the demo: the list shows none, everything else is refused
+    def locked(req):  # demo: the list shows no passkeys, the options (GET) are refused; httpapi locks every write
         return _json(403, {"error": demo_mode.LOCKED})
 
     def demo_list(req):
@@ -519,9 +519,9 @@ def register_passkeys(router, ui: WebUi) -> None:
 
     router.add("GET", "/account", account_page, auth="web")
     router.add("GET", "/login/passkey/options", lock(login_options), auth="web")
-    router.add("POST", "/login/passkey", lock(login_passkey), auth="web")
+    router.add("POST", "/login/passkey", login_passkey, auth="web")
     router.add("GET", "/account/passkeys", demo_list if ui.demo else list_passkeys, auth="web")
     router.add("GET", "/account/passkeys/options", lock(register_options), auth="web")
-    router.add("POST", "/account/passkeys", lock(add_passkey), auth="web")
-    router.add("DELETE", "/account/passkeys/{id:[A-Za-z0-9_-]+}", lock(delete_passkey), auth="web")
+    router.add("POST", "/account/passkeys", add_passkey, auth="web")
+    router.add("DELETE", "/account/passkeys/{id:[A-Za-z0-9_-]+}", delete_passkey, auth="web")
     router.add("POST", "/account/confirm", confirm, auth="web")
