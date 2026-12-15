@@ -502,6 +502,7 @@ def demo() -> None:
     """The same image with nothing but PK95_DEMO=1: no capabilities, no host network, no Samba, empty volumes."""
     import http.cookiejar
     import re as _re
+    import urllib.error
     import urllib.parse
     import urllib.request
 
@@ -539,6 +540,14 @@ def demo() -> None:
     dash = json.loads(body) if st == 200 else {}
     check(dash.get("shares") == 6 and dash.get("sessions") == 9, "demo: Muster GmbH's shares and sessions",
           body[:300])
+    req = urllib.request.Request(base + "/api/shares", method="POST", data=b'{"name": "Projekte"}',
+                                 headers={"Content-Type": "application/json"})
+    try:
+        with web.open(req, timeout=10) as r:
+            st, body = r.status, r.read().decode()
+    except urllib.error.HTTPError as exc:
+        st, body = exc.code, exc.read().decode()
+    check(st == 403 and json.loads(body) == {"error": "In der Demo nicht möglich."}, "demo: read-only, a write is refused", body)
     listing = ["find", "/var/lib/pk95file", "/srv/files", "/etc/samba", "/var/lib/samba", "-mindepth", "1",
                "-printf", "%p %s %T@\\n"]
     fresh = sh("docker", "run", "--rm", "--entrypoint", listing[0], FILE_IMAGE, *listing[1:])  # what the image ships

@@ -5,6 +5,9 @@ winbindd, ip/arping, the ACL helper, rsync, disk space and the usage walk. The r
 against them, on data created anew at every start in a temporary directory, never in the data volume: Muster GmbH as
 in Core's demo (app/Demo/Apps/FileDemo.php), with the same names, numbers and states. Example values only; times are
 relative to the start. Under Core (PK95_CORE_MODE) the flag is ignored.
+
+The demo is read-only for visitors: httpapi refuses every request that is not GET/HEAD with 403 LOCKED, before login
+and handler, unless ALLOWED_WRITES lists it. A new route is locked without doing anything.
 """
 
 from __future__ import annotations
@@ -25,6 +28,17 @@ log = logging.getLogger("pk95file.demo")
 USER = "demo"
 PASSWORD = "pk95-demo-2026"
 LOCKED = "In der Demo nicht möglich."
+
+# The only requests besides GET/HEAD that the demo answers. Exact method and path; everything else is locked.
+ALLOWED_WRITES = frozenset({
+    ("POST", "/login"),            # opens the visitor's own session, in the temporary folder; the login limit applies
+    ("POST", "/logout"),           # ends only the visitor's own session
+    ("POST", "/account/confirm"),  # checks the demo password and notes the time in the visitor's own session
+})
+
+
+def write_locked(method: str, path: str) -> bool:
+    return method not in ("GET", "HEAD") and (method, path) not in ALLOWED_WRITES
 
 GIB = 1024 ** 3
 TOTAL_BYTES = 2 * 1024 ** 4          # 2 TiB mount point
