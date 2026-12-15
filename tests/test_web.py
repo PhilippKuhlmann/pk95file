@@ -10,7 +10,7 @@ from urllib.parse import urlencode
 
 from pk95file import config, httpapi, routes
 from pk95file.app import App
-from pk95file.web import WebUi
+from pk95file.web import WebUi, trusted_proxies
 
 TOKEN = "t" * 48
 PASSWORD = "Beispiel-Passwort-1"
@@ -151,6 +151,69 @@ class WebTest(unittest.TestCase):
         self.assertEqual(self.c.call("GET", "/static/file.js")[0], 200)
         self.assertEqual(self.c.call("GET", "/ui/../web.py")[0], 404)
         self.assertEqual(self.c.call("GET", "/ui/%2e%2e/web.py")[0], 404)
+
+
+class TrustedProxiesTest(unittest.TestCase):
+    """PK95_TRUSTED_PROXIES: X-Forwarded-For counts for the login limit, but only from a listed proxy."""
+
+    def test_parse(self):
+        with self.assertLogs("pk95file.web", "WARNING") as logs:
+            nets = trusted_proxies("192.0.2.10, 198.51.100.0/24,kein-cidr,::ffff:203.0.113.9, ::ffff:203.0.113.128/121,192.0.2.0/33")
+        self.assertEqual([str(n) for n in nets],
+                         ["192.0.2.10/32", "198.51.100.0/24", "203.0.113.9/32", "203.0.113.128/25"])
+        self.assertEqual(len(logs.output), 2)
+        self.assertEqual((trusted_proxies(None), trusted_proxies("")), ([], []))
+
+    def test_visitor(self):
+        ui = WebUi({"PK95_UI_PASSWORD": PASSWORD, "PK95_TRUSTED_PROXIES": "192.0.2.10, 198.51.100.0/24, 2001:db8::1"})
+        for peer, forwarded, want in [
+            ("192.0.2.11", ["203.0.113.7"], "192.0.2.11"),                         # untrusted peer, forged header
+            ("192.0.2.10", ["203.0.113.7"], "203.0.113.7"),
+            ("::ffff:192.0.2.10", ["::ffff:203.0.113.7"], "203.0.113.7"),          # IPv4-mapped
+            ("2001:db8::1", ["2001:db8::5"], "2001:db8::5"),
+            ("192.0.2.10", ["203.0.113.99, 203.0.113.7"], "203.0.113.7"),          # forged left part
+            ("192.0.2.10", ["unsinn, 203.0.113.7"], "203.0.113.7"),
+            ("192.0.2.10", ["203.0.113.99, 203.0.113.7, 198.51.100.4"], "203.0.113.7"),  # a chain of proxies
+            ("192.0.2.10", ["203.0.113.99", "203.0.113.7"], "203.0.113.7"),        # the header twice
+            ("192.0.2.10", ["198.51.100.5, 198.51.100.4"], "198.51.100.5"),        # only trusted addresses
+            ("192.0.2.10", [], "192.0.2.10"),
+            ("192.0.2.10", [""], "192.0.2.10"),
+            ("192.0.2.10", ["203.0.113.7, unsinn"], "192.0.2.10"),
+            ("192.0.2.10", ["203.0.113.7, unsinn, 198.51.100.4"], "192.0.2.10"),
+        ]:
+            self.assertEqual(ui.visitor(peer, forwarded), want, (peer, forwarded))
+        off = WebUi({"PK95_UI_PASSWORD": PASSWORD})
+        self.assertEqual(off.visitor("127.0.0.1", ["203.0.113.7"]), "127.0.0.1")
+
+    def attempts(self, env, forwarded, core_mode=False):
+        """Wrong logins with these X-Forwarded-For values, all from the peer 127.0.0.1: the statuses."""
+        server, tmp, _ui = start({"PK95_UI_PASSWORD": PASSWORD, **env}, core_mode=core_mode)
+        try:
+            out = []
+            for value, password in forwarded:
+                c = Client(server.server_address[1])
+                _, _, page = c.call("GET", "/login")
+                out.append(c.call("POST", "/login", headers={"X-Forwarded-For": value}, form={
+                    "username": "admin", "password": password, "csrf_token": c.csrf(page)})[0])
+            return out
+        finally:
+            server.shutdown(); server.server_close(); tmp.cleanup()
+
+    def test_visitors_do_not_lock_each_other_out(self):
+        proxy = {"PK95_TRUSTED_PROXIES": "127.0.0.1"}
+        tries = [("203.0.113.7", "falsch")] * 5 + [("203.0.113.7", PASSWORD), ("203.0.113.8", PASSWORD)]
+        self.assertEqual(self.attempts(proxy, tries), [401] * 5 + [429, 303])
+
+    def test_forged_left_part_does_not_escape_the_limit(self):
+        proxy = {"PK95_TRUSTED_PROXIES": "127.0.0.1"}
+        tries = [(f"198.51.100.{i}, 203.0.113.7", "falsch") for i in range(6)]
+        self.assertEqual(self.attempts(proxy, tries), [401] * 5 + [429])
+
+    def test_header_ignored_from_others(self):
+        tries = [(f"203.0.113.{i}", "falsch") for i in range(6)]
+        for env, core in [({}, False), ({"PK95_TRUSTED_PROXIES": "192.0.2.10"}, False),
+                          ({"PK95_TRUSTED_PROXIES": "127.0.0.1"}, True)]:  # under Core nothing changes
+            self.assertEqual(self.attempts(env, tries, core), [401] * 5 + [429], (env, core))
 
 
 class RememberTest(unittest.TestCase):

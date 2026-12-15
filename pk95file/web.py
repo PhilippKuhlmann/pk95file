@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import html
+import ipaddress
 import logging
 import os
 import re
@@ -27,7 +28,7 @@ from .store import load_json, save_json
 log = logging.getLogger("pk95file.web")
 
 HERE = os.path.dirname(__file__)
-UI_DIR = os.path.join(HERE, "ui")              # copy of ui-kit/dist (Core v1.35.0), served under /ui/
+UI_DIR = os.path.join(HERE, "ui")              # copy of ui-kit/dist (Core v1.41.0), served under /ui/
 WEB_DIR = os.path.join(HERE, "web")            # layout.html, login.html (from the kit), pages/, static/
 COOKIE = "pk95file_session"
 SESSION_TTL = 12 * 3600       # idle limit of a normal session (the cookie itself ends with the browser)
@@ -65,6 +66,30 @@ def _key(sid: str) -> str:
     return hashlib.sha256(sid.encode("utf-8")).hexdigest()
 
 
+def _address(text: str):
+    """An IP address, IPv4-mapped IPv6 as IPv4; ValueError if it is none."""
+    addr = ipaddress.ip_address(text.strip())
+    return getattr(addr, "ipv4_mapped", None) or addr
+
+
+def trusted_proxies(raw: str | None) -> list:
+    """PK95_TRUSTED_PROXIES: IPs or CIDRs, separated by commas. Invalid entries are logged and ignored."""
+    nets = []
+    for item in (raw or "").replace(",", " ").split():
+        try:
+            if "/" not in item:
+                nets.append(ipaddress.ip_network(_address(item)))
+                continue
+            net = ipaddress.ip_network(item, strict=False)
+            mapped = getattr(net.network_address, "ipv4_mapped", None)
+            if mapped and net.prefixlen >= 96:
+                net = ipaddress.ip_network(f"{mapped}/{net.prefixlen - 96}")
+            nets.append(net)
+        except ValueError:
+            log.warning("PK95_TRUSTED_PROXIES: %r is neither an IP address nor a CIDR, ignored", item)
+    return nets
+
+
 SAVE_SLACK = 3600  # a remembered session's sliding expiry is written again once it moved by this much
 
 
@@ -79,6 +104,7 @@ class WebUi:
         if demo:  # the demo has its own login and no passkeys (ui-kit/README → Demo mode)
             self.user, self.password, self.password_hash, self.url = demo_mode.USER, demo_mode.PASSWORD, "", ""
         self.enabled = bool(self.password or self.password_hash)
+        self.trusted = trusted_proxies(env.get("PK95_TRUSTED_PROXIES"))
         self.passkeys = Passkeys(data_dir or ".", self.url, user=self.user)
         self.clock = clock
         # "Angemeldet bleiben" survives a restart (nightly updates): sessions.json in the data volume, 0600, with the
@@ -147,12 +173,34 @@ class WebUi:
             pw_ok = hmac.compare_digest(_digest(password or ""), _digest(self.password))
         return name_ok and pw_ok
 
+    def _is_trusted(self, addr) -> bool:
+        return any(addr in net for net in self.trusted)
+
+    def visitor(self, peer: str, forwarded: list[str]) -> str:
+        """The visitor's address for the login limit. X-Forwarded-For counts only from a proxy in PK95_TRUSTED_PROXIES:
+        from the right, the first address that is not a trusted proxy (everything left of it may be forged). Missing
+        or invalid: the peer. Only trusted addresses: the leftmost."""
+        try:
+            if not self._is_trusted(_address(peer)):
+                return peer
+            client = None
+            for hop in reversed(",".join(forwarded).split(",")):
+                client = _address(hop)
+                if not self._is_trusted(client):
+                    break
+            return str(client)
+        except ValueError:
+            return peer
+
     def blocked(self, remote: str) -> int:
         """Seconds until the address may try again (0 = not blocked)."""
         now = self.clock()
         with self._lock:
             fails = [t for t in self._fails.get(remote, []) if now - t < LOGIN_WINDOW]
-            self._fails[remote] = fails
+            if fails:
+                self._fails[remote] = fails
+            else:
+                self._fails.pop(remote, None)
             if len(fails) >= LOGIN_MAX_FAILS:
                 return int(LOGIN_WINDOW - (now - fails[0])) + 1
         return 0

@@ -238,7 +238,10 @@ def make_handler(router: Router, token: str, core_mode: bool, web=None):
             else:
                 self._drain()
 
-            req = Request(method, path, query, self.headers, body, params, self.client_address[0], session)
+            remote = self.client_address[0]
+            if ui and not core_mode:
+                remote = web.visitor(remote, self.headers.get_all("X-Forwarded-For") or [])
+            req = Request(method, path, query, self.headers, body, params, remote, session)
             try:
                 resp = route.handler(req)
             except ApiError as exc:
