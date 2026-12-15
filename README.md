@@ -105,7 +105,7 @@ Voraussetzungen:
 ```yaml
 services:
   file:
-    image: ghcr.io/philippkuhlmann/pk95-file:1.5.0
+    image: ghcr.io/philippkuhlmann/pk95-file:1.6.0
     container_name: pk95-file
     restart: unless-stopped
     network_mode: host
@@ -187,7 +187,7 @@ docker run -d --name pk95-file --restart unless-stopped --network host --cap-add
   -e PK95_UI_URL=https://files.example.com -e TZ=Europe/Berlin \
   -v file_samba:/var/lib/samba -v file_config:/etc/samba -v file_data:/var/lib/pk95file \
   -v /srv/pk95/files:/srv/files \
-  ghcr.io/philippkuhlmann/pk95-file:1.5.0
+  ghcr.io/philippkuhlmann/pk95-file:1.6.0
 ```
 
 Oder in der `compose.yaml` von oben unter `environment:` ergänzen:
@@ -213,7 +213,8 @@ Gruppen trägst du in den Freigaben als `DOMÄNE\Gruppe` ein.
 - **Angemeldet bleiben** hält die Anmeldung 30 Tage, auch über Neustarts und Updates des Containers (im Datenvolume,
   `sessions.json`, nur der SHA-256-Hash des Cookies). Ohne Häkchen endet sie mit dem Browser oder dem Neustart.
 - Die Sitzung ist ein Cookie (`HttpOnly`, `SameSite=Strict`), jede Änderung braucht das CSRF-Token der Sitzung. Nach
-  fünf Fehlversuchen in zehn Minuten sperrt die Anmeldung diese Adresse für den Rest der zehn Minuten.
+  fünf Fehlversuchen in zehn Minuten sperrt die Anmeldung diese Adresse für den Rest der zehn Minuten. Hinter einem
+  Reverse Proxy `PK95_TRUSTED_PROXIES` setzen, sonst gilt die Sperre für alle Besucher zusammen.
 - Die Oberfläche läuft auf Port 8445 ohne TLS. Aus dem Netz nur hinter einem Reverse Proxy mit HTTPS erreichbar
   machen; sendet er `X-Forwarded-Proto: https`, bekommt das Cookie zusätzlich `Secure`.
 - Der API-Token (`PK95FILE_TOKEN`) funktioniert daneben weiter und kommt nie in den Browser.
@@ -240,7 +241,7 @@ Kontingenten, Vorgängerversionen und Papierkorb, dazu Sitzungen und offene Date
 Domänenbeitritt und keine Verbindung nach außen. Gedacht für die Demo auf der PK95-Webseite und für Screenshots.
 
 ```bash
-docker run --rm -p 8445:8445 -e PK95_DEMO=1 ghcr.io/philippkuhlmann/pk95-file:1.5.0
+docker run --rm -p 8445:8445 -e PK95_DEMO=1 ghcr.io/philippkuhlmann/pk95-file:1.6.0
 ```
 
 Dann `http://localhost:8445/` öffnen und mit Benutzer `demo`, Passwort `pk95-demo-2026` anmelden.
@@ -263,6 +264,7 @@ Dann `http://localhost:8445/` öffnen und mit Benutzer `demo`, Passwort `pk95-de
 | `PK95_UI_PASSWORD_HASH` | – | statt `PK95_UI_PASSWORD`: bcrypt-Hash des Passworts |
 | `PK95_UI_USER` | `admin` | Benutzername der Anmeldung |
 | `PK95_UI_URL` | – | HTTPS-Adresse der Oberfläche, z. B. `https://files.example.com`; nötig für Passkeys |
+| `PK95_TRUSTED_PROXIES` | – | Reverse Proxys vor der Oberfläche, deren `X-Forwarded-For` als Besucheradresse für die Anmeldesperre gilt: IPs oder CIDRs mit Komma, z. B. `192.0.2.10`. Ohne Wert wird der Header ignoriert |
 | `PK95_DEMO` | – | `1`: Demo mit Beispieldaten, nur lesen, ohne Samba und ohne Verbindung nach außen (siehe [Demo](#demo)) |
 | `PK95FILE_DEFAULT_IP` | – | Adresse, die die Einrichtung vorschlägt; ohne Wert sucht die App eine freie Adresse nach der des Hosts |
 | `PK95FILE_LISTEN` | `0.0.0.0:8445` | Adresse und Port der API |
