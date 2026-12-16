@@ -294,3 +294,10 @@ mit echten SMB-Clients, unter den Grenzen eines unprivilegierten LXC (Docker mit
 
 - API: [docs/api.md](docs/api.md)
 - Aufbau, Netz, Rechte, Speicher und Entscheidungen: [docs/design.md](docs/design.md)
+
+## Lizenz
+
+PK95 File ist freie Software unter der [GNU Affero General Public License, Version 3](LICENSE)
+(AGPL-3.0-only), Copyright © 2026 Philipp Kuhlmann. Du darfst es nutzen, ändern und weitergeben. Gibst du es weiter
+oder bietest du eine geänderte Version über ein Netzwerk an, gehört der Quellcode unter derselben Lizenz dazu.
+Mitgelieferte Bibliotheken, Schriften und Daten behalten ihre eigenen Lizenzen.
