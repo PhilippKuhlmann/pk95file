@@ -105,7 +105,7 @@ Voraussetzungen:
 ```yaml
 services:
   file:
-    image: ghcr.io/philippkuhlmann/pk95-file:1.6.0
+    image: ghcr.io/philippkuhlmann/pk95-file:1.7.0
     container_name: pk95-file
     restart: unless-stopped
     network_mode: host
@@ -187,7 +187,7 @@ docker run -d --name pk95-file --restart unless-stopped --network host --cap-add
   -e PK95_UI_URL=https://files.example.com -e TZ=Europe/Berlin \
   -v file_samba:/var/lib/samba -v file_config:/etc/samba -v file_data:/var/lib/pk95file \
   -v /srv/pk95/files:/srv/files \
-  ghcr.io/philippkuhlmann/pk95-file:1.6.0
+  ghcr.io/philippkuhlmann/pk95-file:1.7.0
 ```
 
 Oder in der `compose.yaml` von oben unter `environment:` ergänzen:
@@ -241,7 +241,7 @@ Kontingenten, Vorgängerversionen und Papierkorb, dazu Sitzungen und offene Date
 Domänenbeitritt und keine Verbindung nach außen. Gedacht für die Demo auf der PK95-Webseite und für Screenshots.
 
 ```bash
-docker run --rm -p 8445:8445 -e PK95_DEMO=1 ghcr.io/philippkuhlmann/pk95-file:1.6.0
+docker run --rm -p 8445:8445 -e PK95_DEMO=1 ghcr.io/philippkuhlmann/pk95-file:1.7.0
 ```
 
 Dann `http://localhost:8445/` öffnen und mit Benutzer `demo`, Passwort `pk95-demo-2026` anmelden.
