@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 16 760 596" width="760" height="596">
+<!-- file: a cabinet of shares with earlier versions, one access denied. Names and addresses are examples. -->
+<style>svg{--bg:#f1f6fc;--f:#e3eefa;--l:#9ec2e7;--m:#4d82cd;--t:#305392;--d:#3967b3;--p:#1f73d6;--hi:#1f73d6;--w:#b45f06} text { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; } .l { stroke: var(--l); stroke-width: 1.7; fill: none; } .m { stroke: var(--m); stroke-width: 2; fill: none; } .w { stroke: var(--w); stroke-width: 1.8; fill: none; } .h { fill: var(--hi); } .s { fill: var(--f); } .o { fill: var(--bg); } .wf { fill: var(--w); } .ph { stroke: var(--p); } .dash { stroke-dasharray: 7 5; } .t { font-size: 15px; font-weight: 500; fill: var(--t); } .d { font-size: 12.5px; fill: var(--d); } .wt { font-size: 12.5px; font-weight: 500; fill: var(--w); } .c { text-anchor: middle; } .e { text-anchor: end; } .p { stroke: var(--p); stroke-width: 3; stroke-linecap: round; fill: none; stroke-dasharray: 3 100; animation: run 6s linear infinite; } .pw { stroke: var(--w); } .k { fill: var(--p); animation: blink 4s ease-in-out infinite; } .on { animation: on 10s ease-in-out infinite; } .grow { transform-box: fill-box; transform-origin: left center; animation: grow 10s ease-in-out infinite; } .ping { transform-box: fill-box; transform-origin: center; animation: ping 4.5s ease-out infinite; } .x1 { animation: x1 9s ease-in-out infinite; } .x2 { animation: x2 9s ease-in-out infinite; opacity: 0; } .alt { animation: alt 10s ease-in-out infinite; opacity: 0; } .neu { animation: neu 10s ease-in-out infinite; } .fill { transform-box: fill-box; transform-origin: left center; animation: fill 10s ease-in-out infinite; } @keyframes run { from { stroke-dashoffset: 103; } to { stroke-dashoffset: 0; } } @keyframes blink { 50% { opacity: .25; } } @keyframes on { 0%, 100% { opacity: .16; } 12%, 80% { opacity: 1; } } @keyframes grow { 0% { transform: scaleX(0); } 25%, 90% { transform: scaleX(1); } 100% { transform: scaleX(0); } } @keyframes ping { from { transform: scale(.35); opacity: .9; } to { transform: scale(1); opacity: 0; } } @keyframes x1 { 0%, 44% { opacity: 1; } 50%, 94% { opacity: 0; } 100% { opacity: 1; } } @keyframes x2 { 0%, 44% { opacity: 0; } 50%, 94% { opacity: 1; } 100% { opacity: 0; } } @keyframes spin { to { transform: rotate(360deg); } } @keyframes slide { to { transform: translateX(-200px); } } @keyframes pull { 0%, 100% { transform: translateX(0); } 30%, 60% { transform: translateX(34px); } } @keyframes ecg { from { stroke-dashoffset: 100; } 60%, 100% { stroke-dashoffset: 0; } } @keyframes sway { 0%, 100% { transform: rotate(-14deg); } 50% { transform: rotate(16deg); } } @keyframes drop { 0% { transform: translateY(-34px); opacity: 0; } 18%, 90% { transform: none; opacity: 1; } 100% { transform: none; opacity: 0; } } @keyframes alt { 0%, 24% { opacity: 1; } 30%, 94% { opacity: 0; } 100% { opacity: 1; } } @keyframes neu { 0%, 24% { opacity: 0; } 30%, 94% { opacity: 1; } 100% { opacity: 0; } } @keyframes fill { 0% { transform: scaleX(0); } 26%, 94% { transform: scaleX(1); opacity: 1; } 100% { transform: scaleX(1); opacity: 0; } } @media (prefers-reduced-motion: reduce) { * { animation: none !important; } .p, .ping { opacity: 0; } }</style>
+<circle cx="54" cy="92" r="17" class="m"/>
+<path d="M26 140 a28 28 0 0 1 56 0 Z" class="m"/>
+<text x="54" y="166" class="d c">Technik</text>
+<circle cx="54" cy="270" r="17" class="m"/>
+<path d="M26 318 a28 28 0 0 1 56 0 Z" class="m"/>
+<text x="54" y="344" class="d c">Finanzen</text>
+<circle cx="54" cy="448" r="17" class="m"/>
+<path d="M26 496 a28 28 0 0 1 56 0 Z" class="m"/>
+<text x="54" y="522" class="d c">Vertrieb</text>
+<rect x="236" y="24" width="340" height="576" rx="4" class="m s"/>
+<g style="animation:pull 9s ease-in-out 0s infinite">
+<rect x="256" y="44" width="300" height="164" rx="3" class="l o"/>
+<path d="M276 70 h16 l5 7 h19 v30 h-40 z" class="l s"/>
+<path d="M320 76 h16 l5 7 h19 v30 h-40 z" class="l s"/>
+<path d="M364 70 h16 l5 7 h19 v30 h-40 z" class="l s"/>
+<path d="M408 76 h16 l5 7 h19 v30 h-40 z" class="l s"/>
+<path d="M452 70 h16 l5 7 h19 v30 h-40 z" class="l s"/>
+<path d="M496 76 h16 l5 7 h19 v30 h-40 z" class="l s"/>
+<rect x="256" y="106" width="300" height="102" rx="3" class="m s"/>
+<text x="274" y="136" class="t">Projekte</text>
+<text x="274" y="158" class="d">\\files\projekte</text>
+<rect x="366" y="178" width="80" height="10" rx="5" class="h"/></g>
+<g style="animation:pull 9s ease-in-out -3s infinite">
+<rect x="256" y="228" width="300" height="164" rx="3" class="l o"/>
+<path d="M276 254 h16 l5 7 h19 v30 h-40 z" class="l s"/>
+<path d="M320 260 h16 l5 7 h19 v30 h-40 z" class="l s"/>
+<path d="M364 254 h16 l5 7 h19 v30 h-40 z" class="l s"/>
+<path d="M408 260 h16 l5 7 h19 v30 h-40 z" class="l s"/>
+<path d="M452 254 h16 l5 7 h19 v30 h-40 z" class="l s"/>
+<path d="M496 260 h16 l5 7 h19 v30 h-40 z" class="l s"/>
+<rect x="256" y="290" width="300" height="102" rx="3" class="m s"/>
+<text x="274" y="320" class="t">Buchhaltung</text>
+<text x="274" y="342" class="d">\\files\buchhaltung</text>
+<rect x="366" y="362" width="80" height="10" rx="5" class="h"/></g>
+<g style="animation:pull 9s ease-in-out -6s infinite">
+<rect x="256" y="412" width="300" height="164" rx="3" class="l o"/>
+<path d="M276 438 h16 l5 7 h19 v30 h-40 z" class="l s"/>
+<path d="M320 444 h16 l5 7 h19 v30 h-40 z" class="l s"/>
+<path d="M364 438 h16 l5 7 h19 v30 h-40 z" class="l s"/>
+<path d="M408 444 h16 l5 7 h19 v30 h-40 z" class="l s"/>
+<path d="M452 438 h16 l5 7 h19 v30 h-40 z" class="l s"/>
+<path d="M496 444 h16 l5 7 h19 v30 h-40 z" class="l s"/>
+<rect x="256" y="474" width="300" height="102" rx="3" class="m s"/>
+<text x="274" y="504" class="t">Austausch</text>
+<text x="274" y="526" class="d">\\files\austausch</text>
+<rect x="366" y="546" width="80" height="10" rx="5" class="h"/></g>
+<path d="M92 106 H150 V156 H236" class="l"/>
+<path d="M92 106 H150 V156 H236" pathLength="100" class="p" style="animation-duration:4.3s;animation-delay:-0.0s"/>
+<path d="M92 284 H172 V340 H236" class="l"/>
+<path d="M92 284 H172 V340 H236" pathLength="100" class="p" style="animation-duration:5.2s;animation-delay:-1.9s"/>
+<path d="M92 462 H194 V524 H236" class="l"/>
+<path d="M92 462 H194 V524 H236" pathLength="100" class="p" style="animation-duration:4.8s;animation-delay:-3.8s"/>
+<path d="M92 106 H166 V552 H236" class="l"/>
+<path d="M92 106 H166 V552 H236" pathLength="100" class="p" style="animation-duration:6.9s;animation-delay:-0.0s"/>
+<path d="M92 484 H136 V226 H206" class="w dash"/>
+<path d="M92 484 H136 V226 H206" pathLength="100" class="p pw" style="animation-duration:4.4s;animation-delay:0s"/>
+<path d="M207 219 L221 233 M221 219 L207 233" class="w" style="stroke-width:3"/>
+<text x="606" y="52" class="t">STÄNDE</text>
+<g class="on" style="animation-delay:-10.0s">
+<rect x="606" y="72" width="144" height="54" rx="3" class="m s"/>
+<text x="622" y="105" class="t">08:00</text>
+<path d="M715 99 l5 5 l10 -11" class="m" style="stroke-width:2.6"/></g>
+<g class="on" style="animation-delay:-8.6s">
+<rect x="606" y="146" width="144" height="54" rx="3" class="m s"/>
+<text x="622" y="179" class="t">10:00</text>
+<path d="M715 173 l5 5 l10 -11" class="m" style="stroke-width:2.6"/></g>
+<g class="on" style="animation-delay:-7.2s">
+<rect x="606" y="220" width="144" height="54" rx="3" class="m s"/>
+<text x="622" y="253" class="t">12:00</text>
+<path d="M715 247 l5 5 l10 -11" class="m" style="stroke-width:2.6"/></g>
+<g class="on" style="animation-delay:-5.800000000000001s">
+<rect x="606" y="294" width="144" height="54" rx="3" class="m s"/>
+<text x="622" y="327" class="t">14:00</text>
+<path d="M715 321 l5 5 l10 -11" class="m" style="stroke-width:2.6"/></g>
+<g class="on" style="animation-delay:-4.4s">
+<rect x="606" y="368" width="144" height="54" rx="3" class="m s"/>
+<text x="622" y="401" class="t">16:00</text>
+<path d="M715 395 l5 5 l10 -11" class="m" style="stroke-width:2.6"/></g>
+<text x="606" y="474" class="d">frühere Versionen</text>
+<text x="606" y="494" class="d">zurückholen</text>
+</svg>

@@ -2,13 +2,14 @@
 
 import http.client
 import json
+import os
 import re
 import tempfile
 import threading
 import unittest
 from urllib.parse import urlencode
 
-from pk95file import config, httpapi, routes
+from pk95file import config, httpapi, routes, web
 from pk95file.app import App
 from pk95file.web import WebUi, trusted_proxies
 
@@ -18,7 +19,6 @@ PASSWORD = "Beispiel-Passwort-1"
 
 def start(env, core_mode=False):
     tmp = tempfile.TemporaryDirectory()
-    import os
     os.makedirs(tmp.name + "/data", exist_ok=True)
     cfg = config.Config(listen_host="127.0.0.1", listen_port=0, data_dir=tmp.name + "/data", data_root=tmp.name + "/root",
                         smb_conf=tmp.name + "/smb.conf", core_mode=core_mode, token=TOKEN, manage_processes=False)
@@ -151,6 +151,18 @@ class WebTest(unittest.TestCase):
         self.assertEqual(self.c.call("GET", "/static/file.js")[0], 200)
         self.assertEqual(self.c.call("GET", "/ui/../web.py")[0], 404)
         self.assertEqual(self.c.call("GET", "/ui/%2e%2e/web.py")[0], 404)
+
+
+    def test_login_drawing(self):
+        _, _, page = self.c.call("GET", "/login")
+        for name in ("file.svg", "file-dark.svg"):
+            self.assertEqual(page.count(f'<img src="/ui/plans/{name}"'), 1, name)
+            status, resp, svg = Client(self.c.port).call("GET", f"/ui/plans/{name}")  # no session
+            self.assertEqual((status, resp.getheader("Content-Type")), (200, "image/svg+xml"), name)
+            self.assertTrue(svg.startswith("<svg "), name)
+        self.assertNotIn("__APP_ID__", page)
+        plans = os.path.join(os.path.dirname(web.__file__), "ui", "plans")
+        self.assertEqual(sorted(os.listdir(plans)), ["file-dark.svg", "file.svg"])  # not the other apps' drawings
 
 
 class TrustedProxiesTest(unittest.TestCase):

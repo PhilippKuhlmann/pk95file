@@ -28,7 +28,7 @@ from .store import load_json, save_json
 log = logging.getLogger("pk95file.web")
 
 HERE = os.path.dirname(__file__)
-UI_DIR = os.path.join(HERE, "ui")              # copy of ui-kit/dist (Core v1.41.0), served under /ui/
+UI_DIR = os.path.join(HERE, "ui")              # copy of ui-kit/dist (Core v1.42.1, only File's plans), served under /ui/
 WEB_DIR = os.path.join(HERE, "web")            # layout.html, login.html (from the kit), pages/, static/
 COOKIE = "pk95file_session"
 SESSION_TTL = 12 * 3600       # idle limit of a normal session (the cookie itself ends with the browser)
