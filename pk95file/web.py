@@ -90,6 +90,9 @@ def trusted_proxies(raw: str | None) -> list:
     return nets
 
 
+CHECK_ROUNDS = 100_000  # PBKDF2 for the password check in sessions.json (salted, slow: not a usable password hash)
+
+
 SAVE_SLACK = 3600  # a remembered session's sliding expiry is written again once it moved by this much
 
 
@@ -111,6 +114,7 @@ class WebUi:
         # hash of the cookie, the user and the expiry only. Sessions without it end with the process.
         self.sessions_path = os.path.join(data_dir, "sessions.json") if data_dir else ""
         self._sessions: dict[str, dict] = {}
+        self._cred_cache: tuple[str, str] | None = None  # (salt, check) of the current password, computed when needed
         self._fails: dict[str, list[float]] = {}
         self._lock = threading.Lock()
         self._load_sessions()
@@ -121,7 +125,11 @@ class WebUi:
             return
         data = load_json(self.sessions_path, {})
         now, dropped = self.clock(), False
-        for item in data.get("sessions", []) if isinstance(data, dict) else []:
+        items = data.get("sessions", []) if isinstance(data, dict) else []
+        cred = data.get("credential") if isinstance(data, dict) else None
+        if items and not (isinstance(cred, dict) and self._credential_ok(cred)):
+            items, dropped = [], True  # the password changed (or a file from before 1.7.2): sign in again
+        for item in items:
             try:
                 key, user, expires = str(item["key"]), str(item["user"]), float(item["expires"])
             except (KeyError, TypeError, ValueError):
@@ -145,10 +153,32 @@ class WebUi:
             if s.get("remember") and s.get("authed"):
                 items.append({"key": key, "user": s["user"], "expires": int(s["expires"])})
                 s["saved_expires"] = s["expires"]
+        salt, check = self._credential()
         try:
-            save_json(self.sessions_path, {"sessions": items})
+            save_json(self.sessions_path, {"credential": {"salt": salt, "check": check}, "sessions": items})
         except OSError as exc:
             log.error("web: cannot save the remembered sessions: %s", exc)
+
+    def _credential_check(self, salt: str) -> str:
+        secret = self.password_hash or self.password
+        return hashlib.pbkdf2_hmac("sha256", secret.encode("utf-8"), bytes.fromhex(salt), CHECK_ROUNDS).hex()
+
+    def _credential(self) -> tuple[str, str]:
+        """Stored with the remembered sessions: they end when PK95_UI_PASSWORD(_HASH) changes."""
+        if self._cred_cache is None:
+            salt = secrets.token_hex(16)
+            self._cred_cache = (salt, self._credential_check(salt))
+        return self._cred_cache
+
+    def _credential_ok(self, cred: dict) -> bool:
+        try:
+            salt, check = str(cred["salt"]), str(cred["check"])
+            ok = hmac.compare_digest(self._credential_check(salt), check)
+        except (KeyError, ValueError):
+            return False
+        if ok:
+            self._cred_cache = (salt, check)
+        return ok
 
     def _purge(self, now: float) -> bool:
         """Drop expired sessions; True if a remembered one went (the file needs writing)."""

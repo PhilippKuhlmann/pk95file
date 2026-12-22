@@ -206,7 +206,9 @@ Steps (each appears in `log`): preflight, IP check, add the IP to the interface 
 
 Rejoin with a new blob after a broken trust or a restore: `{"odj": "…"}` (or the fallback credentials). Stops
 smbd/winbindd, replaces `secrets.tdb`, starts both, checks the trust. `202`, progress in `GET /api/setup`
-(`state: "joining"`). Only allowed after a previous successful setup.
+(`state: "joining"`). Only allowed after a previous successful setup. If it fails before the new join is in place,
+the previous machine secret is restored and Samba started again: `state` goes back to `ready`, `error` and a
+`rejoin` warning on the dashboard say why (the `file.setup.failed` event is sent as before).
 
 ## Status and dashboard
 
@@ -264,7 +266,10 @@ Everything the `server` page shows, in one call (cheap: the values come from the
 
 `warnings[].code`: `trust`, `smbd`, `ip`, `disk`, `system_disk`, `soft_quota`, `snapshot`, `idmap` (RID high-water
 mark near the limit, see `GET /api/status` → `idmap`), `permissions` (a share references a SID that no longer exists), `permissions_incomplete` (applying a share's
-permissions to all files failed; see below).
+permissions to all files failed; see below), `shares_unreadable` (critical: `shares.json` exists but cannot be read;
+until it is restored and the container restarted, smb.conf and the share folders stay as they are, share changes
+and the orphan list answer `500`), `rejoin` (a rejoin failed and the previous domain connection was restored; the
+message has the reason).
 
 ## Shares
 

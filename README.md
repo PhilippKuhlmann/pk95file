@@ -105,7 +105,7 @@ Voraussetzungen:
 ```yaml
 services:
   file:
-    image: ghcr.io/philippkuhlmann/pk95-file:1.7.1
+    image: ghcr.io/philippkuhlmann/pk95-file:1.7.2
     container_name: pk95-file
     restart: unless-stopped
     network_mode: host
@@ -187,7 +187,7 @@ docker run -d --name pk95-file --restart unless-stopped --network host --cap-add
   -e PK95_UI_URL=https://files.example.com -e TZ=Europe/Berlin \
   -v file_samba:/var/lib/samba -v file_config:/etc/samba -v file_data:/var/lib/pk95file \
   -v /srv/pk95/files:/srv/files \
-  ghcr.io/philippkuhlmann/pk95-file:1.7.1
+  ghcr.io/philippkuhlmann/pk95-file:1.7.2
 ```
 
 Oder in der `compose.yaml` von oben unter `environment:` ergänzen:
@@ -211,7 +211,8 @@ Gruppen trägst du in den Freigaben als `DOMÄNE\Gruppe` ein.
   länger als 15 Minuten her ist. Ohne `PK95_UI_URL` oder über reines HTTP gibt es keine Passkeys. Gespeichert werden
   sie im Datenvolume (`passkeys.json`).
 - **Angemeldet bleiben** hält die Anmeldung 30 Tage, auch über Neustarts und Updates des Containers (im Datenvolume,
-  `sessions.json`, nur der SHA-256-Hash des Cookies). Ohne Häkchen endet sie mit dem Browser oder dem Neustart.
+  `sessions.json`, nur der SHA-256-Hash des Cookies). Ohne Häkchen endet sie mit dem Browser oder dem Neustart. Ein
+  neues Passwort beendet alle gemerkten Anmeldungen.
 - Die Sitzung ist ein Cookie (`HttpOnly`, `SameSite=Strict`), jede Änderung braucht das CSRF-Token der Sitzung. Nach
   fünf Fehlversuchen in zehn Minuten sperrt die Anmeldung diese Adresse für den Rest der zehn Minuten. Hinter einem
   Reverse Proxy `PK95_TRUSTED_PROXIES` setzen, sonst gilt die Sperre für alle Besucher zusammen.
@@ -241,7 +242,7 @@ Kontingenten, Vorgängerversionen und Papierkorb, dazu Sitzungen und offene Date
 Domänenbeitritt und keine Verbindung nach außen. Gedacht für die Demo auf der PK95-Webseite und für Screenshots.
 
 ```bash
-docker run --rm -p 8445:8445 -e PK95_DEMO=1 ghcr.io/philippkuhlmann/pk95-file:1.7.1
+docker run --rm -p 8445:8445 -e PK95_DEMO=1 ghcr.io/philippkuhlmann/pk95-file:1.7.2
 ```
 
 Dann `http://localhost:8445/` öffnen und mit Benutzer `demo`, Passwort `pk95-demo-2026` anmelden.

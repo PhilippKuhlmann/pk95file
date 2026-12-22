@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import json
 import logging
 import os
 import secrets
@@ -154,10 +155,33 @@ class Shares:
         self.cfg = app.cfg
         self.resolver = resolver or Resolver()
         self._lock = threading.RLock()
-        self._items: list[dict] = load_json(self.cfg.path("shares.json"), [])
+        self.broken = ""  # shares.json exists but cannot be read: then nothing about shares may change
+        self._items: list[dict] = self._load()
 
     # -- store -------------------------------------------------------------------------------------------------
+    def _load(self) -> list[dict]:
+        path = self.cfg.path("shares.json")
+        try:
+            with open(path, encoding="utf-8") as fh:
+                items = json.load(fh)
+            if not isinstance(items, list) or not all(isinstance(s, dict) and s.get("name") for s in items):
+                raise ValueError("keine Liste von Freigaben")
+            return items
+        except FileNotFoundError:
+            return []
+        except (OSError, ValueError) as exc:
+            self.broken = (f"Die Freigabeliste ({path}) ist nicht lesbar: {exc}. Freigaben, smb.conf und Ordner "
+                           "bleiben unverändert; bitte die Datei aus einer Sicherung zurückholen und den Container "
+                           "neu starten.")
+            log.critical("%s", self.broken)
+            return []
+
+    def _check(self) -> None:
+        if self.broken:
+            raise ApiError(500, self.broken)
+
     def _save(self) -> None:
+        self._check()
         save_json(self.cfg.path("shares.json"), self._items)
 
     def raw(self) -> list[dict]:
@@ -222,6 +246,7 @@ class Shares:
         }
 
     def list(self) -> dict:
+        self._check()
         items = [self.public(s) for s in self.raw()]
         return {"items": items, "total": len(items)}
 
@@ -288,6 +313,7 @@ class Shares:
     # -- changes -----------------------------------------------------------------------------------------------
     def create(self, body: dict) -> dict:
         self.app.require_ready()
+        self._check()
         f = Fields()
         name = body.get("name")
         f.add("name", validate.share_name(name))
@@ -338,11 +364,14 @@ class Shares:
             cur = self._find(name)
             new = self._fields(body, cur, f)
             f.raise_if_any()
+            quota_changed = new["soft_quota"] != cur["soft_quota"]
             cur.update(new)
             self._save()
             self.app.write_config(reload=True)
             self.ensure_recycle(cur)
-            return self.public(copy.deepcopy(cur))
+        if quota_changed:  # lock or unlock now, by the last scan, not only at the next one
+            self.app.usage.apply_quotas()
+        return self.get(name)
 
     def set_permissions(self, name: str, body: dict):
         """Returns (share, job or None)."""
@@ -468,6 +497,8 @@ class Shares:
         for n in left:
             path = os.path.join(self.trash_root(), n)
             jobs.append(self.app.jobs.start("delete_share", lambda j, p=path: self._remove_tree(p)))
+        if self.broken:
+            return jobs  # which shares exist is unknown: keep the pending walks for later
         known = {s["name"] for s in self.raw()}
         for name in list(self._pending()):
             if name not in known:
@@ -478,6 +509,7 @@ class Shares:
         return jobs
 
     def orphans(self) -> dict:
+        self._check()  # without the list, every share folder would look like an orphan
         known = {s["name"].lower() for s in self.raw()}
         out = []
         try:

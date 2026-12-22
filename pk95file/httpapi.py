@@ -124,11 +124,17 @@ def token_ok(header: str | None, token: str) -> bool:
     return hmac.compare_digest(given.strip().encode("utf-8"), token.encode("utf-8"))
 
 
+CONN_TIMEOUT = 60  # seconds a connection may wait for the next bytes (idle keep-alive, slow headers or body)
+
+
 def make_handler(router: Router, token: str, core_mode: bool, web=None):
     class Handler(BaseHTTPRequestHandler):
         server_version = "pk95file"
         sys_version = ""
         protocol_version = "HTTP/1.1"
+        # Per read and write on the socket, not for the whole request: a handler may work as long as it needs
+        # (long work runs as a job anyway, and Core's requests are answered as before).
+        timeout = CONN_TIMEOUT
 
         def log_message(self, fmt, *args):  # noqa: N802 - stdlib name
             log.debug("%s %s", self.address_string(), fmt % args)
