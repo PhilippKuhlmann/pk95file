@@ -132,8 +132,11 @@ class App:
         s = {**self.settings, **self.app_settings()}
         if not s.get("hostname"):
             return
-        write_text(self.cfg.smb_conf, smbconf.render(s, self.shares.raw(), self.cfg.shares_root,
-                                                     os.path.join(self.cfg.meta_root, "snapshots")))
+        if self.shares.broken:  # an empty list would take every share offline: keep the smb.conf there is
+            log.error("smb.conf left unchanged: the share list cannot be read")
+        else:
+            write_text(self.cfg.smb_conf, smbconf.render(s, self.shares.raw(), self.cfg.shares_root,
+                                                         os.path.join(self.cfg.meta_root, "snapshots")))
         write_text(self.cfg.krb5_conf, smbconf.krb5(s))
         try:
             with open(self.cfg.hosts_file, encoding="utf-8") as fh:
@@ -265,6 +268,10 @@ class App:
         st = self.app_settings()
         warnings = []
         mon = self.monitor
+        if self.shares.broken:
+            warnings.append({"level": "critical", "code": "shares_unreadable", "message": self.shares.broken})
+        if self.state() == "ready" and self.setup.error:
+            warnings.append({"level": "warning", "code": "rejoin", "message": self.setup.error})
         if self.state() == "ready":
             if not mon.trust["ok"]:
                 warnings.append({"level": "critical", "code": "trust",

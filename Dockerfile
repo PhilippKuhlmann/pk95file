@@ -6,6 +6,8 @@
 FROM debian:trixie-slim
 
 ARG DEBIAN_FRONTEND=noninteractive
+# Versions and SHA-256 sums of every Python package pip installs (requirements.txt)
+COPY requirements.txt /opt/pk95file/requirements.txt
 RUN apt-get update \
 	&& apt-get install -y --no-install-recommends \
 		samba samba-vfs-modules winbind libnss-winbind smbclient krb5-user python3-samba python3-bcrypt \
@@ -15,7 +17,7 @@ RUN apt-get update \
 	# It gets its own venv that still sees the Debian packages (samba, bcrypt); only the app runs from it,
 	# samba-tool and the dfree script keep Debian's Python.
 	&& python3 -m venv --system-site-packages /opt/pk95file/venv \
-	&& /opt/pk95file/venv/bin/pip install --no-cache-dir "webauthn==3.0.1" \
+	&& /opt/pk95file/venv/bin/pip install --no-cache-dir --require-hashes -r /opt/pk95file/requirements.txt \
 	&& /opt/pk95file/venv/bin/pip uninstall -y pip \
 	&& /opt/pk95file/venv/bin/python3 -c "import webauthn, bcrypt, samba" \
 	&& rm -rf /var/lib/apt/lists/* \
@@ -33,7 +35,7 @@ RUN mkdir -p /opt/pk95file/bin \
 	&& printf '#!/bin/sh\nexec python3 -m pk95file.dfree "$@"\n' > /opt/pk95file/bin/dfree \
 	&& chmod 755 /opt/pk95file/bin/dfree
 
-ARG VERSION=1.7.1
+ARG VERSION=1.7.2
 ENV PYTHONPATH=/opt/pk95file \
 	PYTHONUNBUFFERED=1 \
 	PYTHONDONTWRITEBYTECODE=1 \

@@ -32,7 +32,8 @@ HOSTS_MARK = "# pk95file"
 
 
 def _esc(value: str) -> str:
-    return value.replace("\n", " ").replace("\r", " ")
+    """One line of smb.conf: no line breaks, and no backslash at the end (Samba would join the next line to it)."""
+    return value.replace("\n", " ").replace("\r", " ").rstrip(" \t\\")
 
 
 def global_section(s: dict) -> list[str]:

@@ -7,6 +7,8 @@ import binascii
 import glob
 import logging
 import os
+import shutil
+import tempfile
 import threading
 import time
 
@@ -64,6 +66,13 @@ class Setup:
         self.state = st.get("state", "unconfigured")
         if self.state == "joining":  # the container stopped while joining
             self.state, st["error"] = "failed", "Der Beitritt wurde unterbrochen (Container neu gestartet)."
+            left = sorted(glob.glob(os.path.join(self.cfg.samba_dir, ".rejoin-*")))
+            if left and self._copy_back(left[-1]):  # a rejoin before its new join was in place: the old one again
+                self.state = "ready"
+                st["error"] = ("Der Neubeitritt wurde unterbrochen (Container neu gestartet). Die bisherige Verbindung "
+                               "zur Domäne ist wiederhergestellt.")
+        for path in glob.glob(os.path.join(self.cfg.samba_dir, ".rejoin-*")):
+            shutil.rmtree(path, ignore_errors=True)
         self.error = st.get("error", "")
         self.started_at = st.get("started_at", 0)
         self.finished_at = st.get("finished_at", 0)
@@ -225,6 +234,7 @@ class Setup:
     # -- the steps ---------------------------------------------------------------------------------------------
     def _run(self, v: dict, rejoin: bool) -> None:
         app = self.app
+        backup, joined = None, False
         try:
             if not rejoin:
                 self._log("Prüfe das Datenverzeichnis …")
@@ -242,6 +252,8 @@ class Setup:
                 app.ensure_ip(strict=True)
             app.stop_samba()
             app.write_config()
+            if rejoin:  # a failed rejoin brings this back, so the shares stay online
+                backup = self._backup_secrets()
             # Setup and rejoin start from a fresh secrets.tdb and empty winbind caches: requestodj into an existing
             # machine secret (or a winbindd still caching the old one) leaves the trust broken.
             self._clear_secrets()
@@ -273,6 +285,10 @@ class Setup:
             err = samba.grant("SeDiskOperatorPrivilege", f"{app.settings['workgroup']}\\Domain Admins")
             if err:
                 self._log(f"Hinweis: SeDiskOperatorPrivilege für Domain Admins nicht gesetzt: {err}")
+            joined = True
+            if backup:  # the new join is in place: the old secret is no use any more
+                shutil.rmtree(backup, ignore_errors=True)
+                backup = None
             app.update_settings({"domain_sid": dsid}, joined=True)
             if not rejoin:
                 app.prepare_data_root()
@@ -292,23 +308,71 @@ class Setup:
             log.exception("setup failed")
             self.state, self.error, self.finished_at = "failed", str(exc), now_ms()
             self._log("Fehler: " + str(exc))
+            if backup and not joined and self._restore_secrets(backup):
+                self.state = "ready"
+                self.error = (f"Neubeitritt fehlgeschlagen: {exc} Die bisherige Verbindung zur Domäne ist "
+                              "wiederhergestellt, die Freigaben sind weiter erreichbar.")
+                self._log("Die bisherige Verbindung ist wiederhergestellt.")
             app.events.send(events.SETUP_FAILED, "critical", "Einrichtung des Dateiservers fehlgeschlagen",
                             str(exc), {"error": str(exc)})
         finally:
             v.pop("odj", None)
             v.pop("join_password", None)
+            if backup:
+                shutil.rmtree(backup, ignore_errors=True)
             self._save()
+
+    def _secret_files(self) -> list[str]:
+        """What _clear_secrets removes from the samba volume: the machine secret and the tdb files around it."""
+        out = []
+        for pattern in ("private/secrets.tdb", "private/secrets.ldb", "*.tdb"):
+            for path in glob.glob(os.path.join(self.cfg.samba_dir, pattern)):
+                if os.path.basename(path) not in ("share_info.tdb", "account_policy.tdb") and path not in out:
+                    out.append(path)
+        return out
+
+    def _backup_secrets(self) -> str:
+        """Samba is stopped. A copy in the samba volume (same permissions), removed when the join ends."""
+        backup = tempfile.mkdtemp(prefix=".rejoin-", dir=self.cfg.samba_dir)
+        for path in self._secret_files():
+            rel = os.path.relpath(path, self.cfg.samba_dir)
+            os.makedirs(os.path.dirname(os.path.join(backup, rel)), exist_ok=True)
+            shutil.copy2(path, os.path.join(backup, rel))
+        return backup
+
+    def _copy_back(self, backup: str) -> bool:
+        """The saved machine secret and tdb files back into the samba volume (Samba is not running)."""
+        try:
+            self._clear_secrets()
+            for base, _dirs, files in os.walk(backup):
+                for n in files:
+                    rel = os.path.relpath(os.path.join(base, n), backup)
+                    os.makedirs(os.path.dirname(os.path.join(self.cfg.samba_dir, rel)), exist_ok=True)
+                    shutil.copy2(os.path.join(base, n), os.path.join(self.cfg.samba_dir, rel))
+            return True
+        except OSError:
+            log.exception("cannot restore the previous domain connection")
+            return False
+
+    def _restore_secrets(self, backup: str) -> bool:
+        try:
+            self.app.stop_samba()
+            if not self._copy_back(backup):
+                return False
+            self.app.start_process("winbindd")
+            self.app.start_process("smbd")
+            return True
+        except Exception:  # noqa: BLE001 - then it stays "failed", as before
+            log.exception("cannot start Samba with the previous domain connection")
+            return False
 
     def _clear_secrets(self) -> None:
         """A new setup after a failed one starts without the old machine secret and caches."""
-        for pattern in ("private/secrets.tdb", "private/secrets.ldb", "*.tdb"):
-            for path in glob.glob(os.path.join(self.cfg.samba_dir, pattern)):
-                if os.path.basename(path) in ("share_info.tdb", "account_policy.tdb"):
-                    continue
-                try:
-                    os.unlink(path)
-                except OSError:
-                    pass
+        for path in self._secret_files():
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
         for path in glob.glob("/var/cache/samba/*.tdb"):
             try:
                 os.unlink(path)

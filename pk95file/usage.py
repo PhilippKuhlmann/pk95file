@@ -65,6 +65,7 @@ class Usage:
         self.app = app
         self.path = os.path.join(app.cfg.meta_root, "usage.json")
         self._lock = threading.Lock()
+        self._quota_lock = threading.Lock()  # a scan and a quota change must not lock/unlock at the same time
 
     def data(self) -> dict:
         return load_json(self.path, {"scanned_at": 0, "shares": {}, "quota_state": {}})
@@ -91,7 +92,8 @@ class Usage:
                     job.progress(i, len(shares), "shares")
             out["scanned_at"] = now_ms()
             save_json(self.path, out)
-            self._quotas(out)
+            with self._quota_lock:
+                self._quotas(out)
             return out
         finally:
             self._lock.release()
@@ -119,6 +121,11 @@ class Usage:
                                          {"share": s["name"], "used_bytes": used, "size_bytes": size, "locked": lock})
             state[s["name"]] = level
         save_json(self.path, data)
+
+    def apply_quotas(self) -> None:
+        """The soft quotas against the last scan, e.g. right after a quota was changed."""
+        with self._quota_lock:
+            self._quotas(self.data())
 
     def start_scan(self):
         if self._lock.locked() or self.app.jobs.busy("scan", ""):
