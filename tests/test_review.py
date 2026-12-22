@@ -142,7 +142,7 @@ class PropagateTest(unittest.TestCase):
     def test_a_silent_helper_is_stopped_with_a_clear_error(self):
         with mock.patch.object(acl, "STALL_TIMEOUT", 1):
             with self.assertRaises(acl.AclError) as cm:
-                self.helper("#!/bin/sh\nsleep 5\n").propagate("/srv/x", DSID, "X", [])
+                self.helper("#!/bin/sh\nexec sleep 60\n").propagate("/srv/x", DSID, "X", [])
         self.assertIn("keine Rückmeldung", cm.exception.message)
 
     def test_job_reports_errors_and_is_resumed_after_a_restart(self):
