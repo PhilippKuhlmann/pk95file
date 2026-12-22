@@ -5,12 +5,13 @@ from __future__ import annotations
 import copy
 import logging
 import os
+import secrets
 import shutil
 import threading
 import time
 
 from . import acl, samba, validate
-from .errors import Fields, conflict, not_found
+from .errors import ApiError, Fields, conflict, not_found
 from .store import load_json, now_ms, save_json
 
 log = logging.getLogger("pk95file.shares")
@@ -366,15 +367,52 @@ class Shares:
             self.ensure_recycle(cur)
             job = None
             if propagate:  # after the root ACL is written: the walk inherits from the new one
-                job = self.app.jobs.start("permissions", lambda j: self._propagate(cur["name"], j),
-                                          share=cur["name"], exclusive=True)
+                job = self._start_propagate(cur["name"])
             return self.public(copy.deepcopy(cur)), job
 
+    # -- applying permissions to every file ----------------------------------------------------------------------
+    # The walk has no time limit. permissions_pending.json in the data volume names the shares whose walk has not
+    # yet run through: a restart starts it again (resume), and a failed one shows a warning until it succeeded.
+    def _pending(self) -> dict:
+        return load_json(self.cfg.path("permissions_pending.json"), {})
+
+    def _mark(self, name: str, state: dict | None) -> None:
+        with self._lock:
+            pending = self._pending()
+            if state is None:
+                if name not in pending:
+                    return
+                pending.pop(name)
+            else:
+                pending[name] = state
+            save_json(self.cfg.path("permissions_pending.json"), pending)
+
+    def incomplete_permissions(self) -> dict:
+        """{share: error} of the walks that failed (running ones are not listed: their job shows them)."""
+        return {n: p["error"] for n, p in self._pending().items() if p.get("error")}
+
+    def _start_propagate(self, name: str):
+        self._mark(name, {"since": now_ms(), "error": ""})
+        return self.app.jobs.start("permissions", lambda j: self._propagate(name, j), share=name, exclusive=True)
+
     def _propagate(self, name: str, job) -> None:
-        res = self.app.acls.propagate(self.path(name), self.app.settings["domain_sid"], name, [".recycle"])
-        job.progress(res.get("done", 0), res.get("done", 0), "files")
-        if res.get("errors"):
-            raise RuntimeError(f"{len(res['errors'])} Einträge nicht geändert, z. B. {res['errors'][0]}")
+        total = int(self.app.usage_of(name).get("files", 0) or 0)  # from the last scan, for the progress bar
+        job.progress(0, total, "files")
+        try:
+            res = self.app.acls.propagate(self.path(name), self.app.settings["domain_sid"], name, [".recycle"],
+                                          progress=lambda n: job.progress(n, max(total, n), "files"))
+        except Exception as exc:
+            self._mark(name, {"since": now_ms(), "error": str(exc)})
+            raise
+        done = res.get("done", 0)
+        job.progress(done, done, "files")
+        failed = res.get("error_count", len(res.get("errors") or []))
+        if failed:
+            msg = (f"Die Rechte konnten bei {failed} Dateien oder Ordnern nicht übertragen werden, z. B. "
+                   f"{res['errors'][0]}. Die übrigen {done} sind übertragen.")
+            self._mark(name, {"since": now_ms(), "error": msg})
+            raise RuntimeError(msg)
+        self._mark(name, None)
 
     def delete(self, name: str, delete_data: bool):
         self.app.require_ready()
@@ -383,17 +421,61 @@ class Shares:
             self._items.remove(cur)
             self._save()
             self.app.write_config(reload=True)
-        if not delete_data:
-            return None
-        path = self.path(cur["name"])
-        snaps = os.path.join(self.cfg.meta_root, "snapshots", cur["name"])
-        return self.app.jobs.start("delete_share", lambda j: self._remove_tree(path, snaps), share=cur["name"])
+            self._mark(cur["name"], None)
+            if not delete_data:
+                return None
+            trash = self._to_trash(cur["name"])
+        return self.app.jobs.start("delete_share", lambda j: self._remove_tree(trash), share=cur["name"])
+
+    # -- deleting data -----------------------------------------------------------------------------------------
+    # A delete job can wait behind other jobs of the share. So the folder and its snapshots are moved into
+    # .pk95/trash/<id>/ at once, while the shares lock is held: the job deletes only that, never what a new share
+    # of the same name put at the old place in the meantime.
+    def trash_root(self) -> str:
+        return os.path.join(self.cfg.meta_root, "trash")
+
+    def _to_trash(self, name: str) -> str:
+        """Called with self._lock held. Returns the trash folder the job deletes."""
+        trash = os.path.join(self.trash_root(), secrets.token_hex(6))
+        os.makedirs(trash)
+        share, snaps = self.path(name), os.path.join(self.cfg.meta_root, "snapshots", name)
+        try:
+            if os.path.lexists(share):
+                os.rename(share, os.path.join(trash, "share"))  # the same file system (the data root): instant
+        except OSError as exc:  # e.g. the folder is a mount point of its own: delete nothing
+            os.rmdir(trash)
+            log.error("share %s: cannot move the folder away to delete it: %s", name, exc)
+            raise ApiError(500, f"Der Ordner „{name}“ konnte nicht gelöscht werden ({exc.strerror}). "
+                                "Er ist unverändert und steht unter den verwaisten Ordnern.") from None
+        try:
+            if os.path.lexists(snaps):
+                os.rename(snaps, os.path.join(trash, "snapshots"))
+        except OSError as exc:
+            log.error("share %s: snapshots stay in %s: %s", name, snaps, exc)
+        return trash
 
     @staticmethod
-    def _remove_tree(*paths: str) -> None:
-        for p in paths:
-            if os.path.isdir(p):
-                shutil.rmtree(p)
+    def _remove_tree(path: str) -> None:
+        shutil.rmtree(path)
+
+    def resume(self) -> list:
+        """At start: finish deletions a restart interrupted, and permission changes that did not reach every file."""
+        jobs = []
+        try:
+            left = sorted(os.listdir(self.trash_root()))
+        except OSError:
+            left = []
+        for n in left:
+            path = os.path.join(self.trash_root(), n)
+            jobs.append(self.app.jobs.start("delete_share", lambda j, p=path: self._remove_tree(p)))
+        known = {s["name"] for s in self.raw()}
+        for name in list(self._pending()):
+            if name not in known:
+                self._mark(name, None)
+                continue
+            log.warning("share %s: applying its permissions to all files again (interrupted or failed before)", name)
+            jobs.append(self._start_propagate(name))
+        return jobs
 
     def orphans(self) -> dict:
         known = {s["name"].lower() for s in self.raw()}
@@ -411,11 +493,11 @@ class Shares:
         return {"items": sorted(out, key=lambda x: x["name"].lower())}
 
     def delete_orphan(self, name: str):
-        if not any(o["name"] == name for o in self.orphans()["items"]):
-            raise not_found("Unbekannter Ordner.")
-        path = self.path(name)
-        snaps = os.path.join(self.cfg.meta_root, "snapshots", name)
-        return self.app.jobs.start("delete_orphan", lambda j: self._remove_tree(path, snaps), share=name)
+        with self._lock:
+            if not any(o["name"] == name for o in self.orphans()["items"]):
+                raise not_found("Unbekannter Ordner.")
+            trash = self._to_trash(name)
+        return self.app.jobs.start("delete_orphan", lambda j: self._remove_tree(trash), share=name)
 
     # -- ACLs --------------------------------------------------------------------------------------------------
     def apply_acl(self, share: dict) -> None:

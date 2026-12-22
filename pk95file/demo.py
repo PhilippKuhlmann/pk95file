@@ -445,7 +445,10 @@ def install(cfg, started: float) -> None:
 
     class Acls(acl.Acls):
         def _run(self, *args: str) -> dict:
-            return {"aces": []} if args[0] == "get" else {"done": 0, "errors": []} if args[0] == "propagate" else {}
+            return {"aces": []} if args[0] == "get" else {}
+
+        def propagate(self, root, domain_sid, service, skip, progress=None) -> dict:
+            return {"done": 0, "changed": 0, "errors": [], "error_count": 0}
 
     app.Acls = Acls
     setup.Setup._clear_secrets = lambda self: None
