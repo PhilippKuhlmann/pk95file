@@ -6,6 +6,8 @@
 A snapshot hardlinks unchanged files to the previous snapshot – never to the live share, where smbd writes in place.
 So the first snapshot is a full copy and every changed file costs its whole size again (the UI says so). Runs are
 serialised across shares (I/O) and skipped while the data root has less than snapshot_min_free_percent free.
+Before that check, every run removes what the retention no longer keeps and what aborted runs left (*.tmp), so
+space comes free even while no new snapshot fits.
 """
 
 from __future__ import annotations
@@ -167,6 +169,7 @@ class Snapshots:
     # -- the work -------------------------------------------------------------------------------------------------
     def _create(self, share: str, manual: bool, job=None) -> str | None:
         with self._run_lock:
+            self._clean(share)
             st = self.app.app_settings()
             u = storage.usage(self.app.cfg.data_root)
             if u["total_bytes"] and u["free_percent"] < st["snapshot_min_free_percent"]:
@@ -220,6 +223,19 @@ class Snapshots:
             shutil.rmtree(os.path.join(self.snap_dir(share), i), ignore_errors=True)
             idx.pop(i, None)
         self._save_index(share, idx)
+
+    def _clean(self, share: str) -> None:
+        """Called with the run lock held, so no rsync is writing: any *.tmp is left over from an aborted run.
+        Then the retention: only what the share's own rule no longer keeps."""
+        try:
+            names = os.listdir(self.snap_dir(share))
+        except OSError:
+            names = []
+        for n in names:
+            if n.endswith(".tmp") and NAME_RE.match(n[:-4]):
+                log.info("snapshots %s: removing %s, left over from an aborted run", share, n)
+                shutil.rmtree(os.path.join(self.snap_dir(share), n), ignore_errors=True)
+        self.prune(share)
 
     def prune(self, share: str) -> list[str]:
         s = next((x for x in self.app.shares.raw() if x["name"] == share), None)

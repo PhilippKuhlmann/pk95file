@@ -263,7 +263,8 @@ Everything the `server` page shows, in one call (cheap: the values come from the
 (20 %) the bar turns orange and `warnings` has a `disk` entry, from `disk_critical_percent` (10 %) red.
 
 `warnings[].code`: `trust`, `smbd`, `ip`, `disk`, `system_disk`, `soft_quota`, `snapshot`, `idmap` (RID high-water
-mark near the limit, see `GET /api/status` → `idmap`), `permissions` (a share references a SID that no longer exists).
+mark near the limit, see `GET /api/status` → `idmap`), `permissions` (a share references a SID that no longer exists), `permissions_incomplete` (applying a share's
+permissions to all files failed; see below).
 
 ## Shares
 
@@ -347,11 +348,19 @@ Writable fields: `name` (create only), `description`, `enabled`, `permissions` (
 
 `DELETE` without `delete_data` removes the share from `smb.conf` and its schedules; the folder, its recycle bin and its
 snapshots stay (listed under `GET /api/orphans`; a new share of the same name can adopt them). `delete_data=1`
-deletes the folder, recycle bin and snapshots as a job (Core asks the user to type the share name first).
+deletes the folder, recycle bin and snapshots as a job (Core asks the user to type the share name first). The
+folder and its snapshots are moved aside at once, so the job only ever deletes them, never a new share that takes the
+name meanwhile. If the folder cannot be moved (e.g. it is a mount point of its own), the share is removed, its data
+stays untouched under `GET /api/orphans`, and the answer is `500` with the reason. The same goes for
+`DELETE /api/orphans/{name}`.
 
 `PUT /api/shares/{name}/permissions` rewrites the root ACL at once (`200`). With `"propagate": true` it also
 starts a job that recomputes the inherited ACEs below the root and keeps explicit ones (`202`, job kind
-`permissions`). While that job runs, another permissions change on the same share returns `409`.
+`permissions`). While that job runs, another permissions change on the same share returns `409`. The job has no time
+limit; `progress.done` counts the files and folders handled, `progress.total` is the file count of the last usage
+scan (an estimate). Files created or moved in while it runs are handled by a second pass. If it fails, or the app
+stops before it is through, the dashboard shows a `permissions_incomplete` warning (failed) and the app runs it again
+at its next start.
 
 ### `GET /api/orphans`
 

@@ -200,6 +200,7 @@ class App:
     def on_ready(self) -> None:
         self.monitor.start()
         self.scheduler.start()
+        self.shares.resume()  # deletions and permission walks a restart interrupted
 
     def shutdown(self) -> None:
         self.monitor.stop()
@@ -290,6 +291,9 @@ class App:
             if any(p.get("unresolved") for p in pub["permissions"]):
                 warnings.append({"level": "warning", "code": "permissions",
                                  "message": f"Freigabe „{s['name']}“ enthält eine Gruppe, die es nicht mehr gibt."})
+        for name, error in self.shares.incomplete_permissions().items():
+            warnings.append({"level": "warning", "code": "permissions_incomplete",
+                             "message": f"Freigabe „{name}“: Rechte nicht auf alle Dateien übertragen. {error}"})
         snap = self.snapshots.dashboard()
         if not snap["last_ok"] and snap["failed_shares"]:
             warnings.append({"level": "warning", "code": "snapshot",

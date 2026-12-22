@@ -14,8 +14,10 @@ an owner change makes vfs_acl_common chown through the POSIX layer first, which 
 from __future__ import annotations
 
 import json
+import select
 import subprocess
 import sys
+import time
 
 from .errors import ApiError
 
@@ -32,7 +34,8 @@ ROOT_GROUP = "S-1-22-2-0"
 DOMAIN_ADMINS_RID = 512
 INHERIT = "OICI"
 
-HELPER_TIMEOUT = 120
+HELPER_TIMEOUT = 120      # one set/get/inherit
+STALL_TIMEOUT = 30 * 60   # the walk below a share has no time limit, but stops after this long without any progress
 
 
 class AclError(ApiError):
@@ -121,6 +124,46 @@ class Acls:
         """Give one file or folder the ACEs it inherits from its parent (explicit ones are kept)."""
         return self._run("inherit", path, domain_sid, service)
 
-    def propagate(self, root: str, domain_sid: str, service: str, skip: list[str]) -> dict:
-        """Recompute inherited ACEs below root (explicit ones are kept). {"done": n, "errors": [...]}"""
-        return self._run("propagate", root, domain_sid, service, json.dumps(skip))
+    def propagate(self, root: str, domain_sid: str, service: str, skip: list[str], progress=None) -> dict:
+        """Recompute inherited ACEs below root (explicit ones are kept), however long that takes.
+        {"done": n, "changed": n, "errors": [first 50], "error_count": n}; progress(done) on the way."""
+        argv = [self.python, "-m", "pk95file.acl_helper", self.smb_conf, "propagate", root, domain_sid, service,
+                json.dumps(skip)]
+        try:
+            proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        except OSError as exc:
+            raise AclError(f"ACL-Hilfsprogramm lief nicht: {exc}") from None
+        result, buf, last = {}, b"", time.monotonic()
+        try:
+            while True:
+                ready, _, _ = select.select([proc.stdout], [], [], 5)
+                if not ready:
+                    if time.monotonic() - last > STALL_TIMEOUT:
+                        raise AclError(f"Das Übertragen der Rechte kam {STALL_TIMEOUT // 60} Minuten lang nicht "
+                                       "voran und wurde abgebrochen (keine Rückmeldung des ACL-Hilfsprogramms).")
+                    continue
+                chunk = proc.stdout.read1(65536)
+                if not chunk:
+                    break
+                last = time.monotonic()
+                buf += chunk
+                *lines, buf = buf.split(b"\n")
+                for line in lines:
+                    try:
+                        msg = json.loads(line)
+                    except ValueError:
+                        continue
+                    if "progress" in msg:
+                        if progress:
+                            progress(int(msg["progress"]))
+                    else:
+                        result = msg
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+            err = proc.communicate()[1].decode("utf-8", "replace")
+        if proc.returncode != 0 or not result:
+            detail = err.strip().splitlines()
+            raise AclError("Die Rechte konnten nicht übertragen werden: " +
+                           (detail[-1] if detail else f"Code {proc.returncode}"))
+        return result
