@@ -284,8 +284,9 @@
         const settingsForm = $('[data-settings-form]', page);
         const rejoin = $('#rejoin', page);
 
-        const SERVICES = { running: ['Läuft', 'green'], starting: ['Startet', 'blue'], restarting: ['Startet neu', 'blue'],
-            backup: ['Angehalten (Sicherung)', ''], stopped: ['Gestoppt', ''] };
+        // site/bausteine/badges.html: running green, starting blue, stopped grey; "restarting" follows a crash: red
+        const SERVICES = { running: ['Läuft', 'green'], starting: ['Startet', 'blue'], restarting: ['Fehler', 'red', 'wird neu gestartet'],
+            backup: ['Pausiert', '', 'Sicherung läuft'], stopped: ['Gestoppt', ''] };
         // where each warning of the dashboard is fixed (docs/api.md → warnings[].code)
         const FIX = { soft_quota: ['/freigaben', 'Zu den Freigaben'], permissions: ['/freigaben', 'Zu den Freigaben'],
             permissions_incomplete: ['/freigaben', 'Zu den Freigaben'], snapshot: ['/freigaben', 'Zu den Freigaben'],
@@ -397,8 +398,9 @@
 
         function renderStatus() {
             for (const key of ['smbd', 'winbindd']) {
-                const [label, tone] = SERVICES[status[key].state] || [status[key].state || '–', ''];
-                $('[data-service="' + key + '"]', page).replaceChildren(badge(label, tone, tone === 'blue'));
+                const [label, tone, more] = SERVICES[status[key].state] || [status[key].state || 'Unbekannt', ''];
+                $('[data-service="' + key + '"]', page).replaceChildren(badge(label, tone, tone === 'blue'),
+                    more ? h('small', { class: 'pk-muted' }, ' ' + more) : '');
             }
             const t = status.trust || {};
             $('[data-trust]', page).replaceChildren(badge(t.ok ? 'In Ordnung' : 'Fehler', t.ok ? 'green' : 'red'), t.ok || !t.message ? '' : ' ' + t.message);
