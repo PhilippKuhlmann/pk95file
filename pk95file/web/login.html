@@ -33,12 +33,12 @@
                 <!-- /PK95:ERROR -->
                 <form method="POST" action="/login">
                     <input type="hidden" name="csrf_token" value="__CSRF__">
-                    <div class="pk-field"><label class="pk-label" for="username">Benutzername</label><input class="pk-input" id="username" name="username" value="__USERNAME__" autocomplete="username" required autofocus></div>
+                    <div class="pk-field"><label class="pk-label" for="username">Benutzername</label><input class="pk-input" id="username" name="username" value="__USERNAME__" autocomplete="username" required__NAME_FOCUS__></div>
                     <div class="pk-field"><label class="pk-label" for="password">Passwort</label>
                         <div class="pk-inputwrap"><input class="pk-input" id="password" name="password" type="password" autocomplete="current-password" value="__PASSWORD__" required><button type="button" class="pk-iconbtn" data-pk-password aria-pressed="false" aria-label="Passwort anzeigen">{{icon:eye}}</button></div>
                     </div>
                     <label class="pk-check"><input type="checkbox" id="remember_me" name="remember" value="1"><span>Angemeldet bleiben</span></label>
-                    <button type="submit" class="pk-btn pk-btn--wide">Anmelden</button>
+                    <button type="submit" class="pk-btn pk-btn--wide"__BUTTON_FOCUS__>Anmelden</button>
                 </form>
                 <div data-passkey-login hidden>
                     <div class="pk-or">oder</div>

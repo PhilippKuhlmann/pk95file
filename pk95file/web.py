@@ -390,8 +390,11 @@ def render_account(session: dict, demo: bool = False) -> str:
 
 def render_login(session: dict, username: str = "", error: str = "", demo: bool = False) -> str:
     user, password = (demo_mode.USER, demo_mode.PASSWORD) if demo else ("", "")
+    # in the demo the fields are filled in: the focus is on the button, so a phone does not open its keyboard
+    name_focus, button_focus = ("", " autofocus") if demo else (" autofocus", "")
     page = _fill(_template("login.html"), {"VERSION": VERSION, "CSRF": session["csrf"], "USERNAME": username or user,
-                                            "PASSWORD": password, "ERROR": error, "APP_TAGLINE": TAGLINE})
+                                            "PASSWORD": password, "NAME_FOCUS": name_focus, "BUTTON_FOCUS": button_focus,
+                                            "ERROR": error, "APP_TAGLINE": TAGLINE})
     if not error:
         page = _between(page, "PK95:ERROR", "PK95:ERROR", "")
     page = re.sub(r"[ \t]*<!-- /?PK95:ERROR[^>]*-->\n?", "", page)
