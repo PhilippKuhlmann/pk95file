@@ -140,14 +140,15 @@ def make_handler(router: Router, token: str, core_mode: bool, web=None):
             log.debug("%s %s", self.address_string(), fmt % args)
 
         def _send(self, resp: Response) -> None:
-            if resp.status == 204 or resp.body is None:
+            bodiless = resp.status in (204, 304)
+            if bodiless or resp.body is None:
                 data = b""
             elif isinstance(resp.body, (bytes, str)):
                 data = resp.body.encode("utf-8") if isinstance(resp.body, str) else resp.body
             else:
                 data = json.dumps(resp.body, ensure_ascii=False).encode("utf-8")
             self.send_response(resp.status)
-            if resp.status != 204:
+            if not bodiless:
                 self.send_header("Content-Type", resp.content_type)
                 self.send_header("Content-Length", str(len(data)))
             names = {k.lower() for k, _ in resp.headers}
@@ -157,7 +158,7 @@ def make_handler(router: Router, token: str, core_mode: bool, web=None):
                 self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.end_headers()
-            if self.command != "HEAD" and resp.status != 204:
+            if self.command != "HEAD" and not bodiless:
                 self.wfile.write(data)
 
         def _error(self, status: int, message: str, fields=None) -> None:
@@ -177,7 +178,13 @@ def make_handler(router: Router, token: str, core_mode: bool, web=None):
                     self._send(Response(200, {"name": "PK95 File", "api": "/api", "docs": "docs/api.md"}))
                 return
 
+            # a browser opening a page of the web interface gets the error pages; /api and /core keep JSON
+            wants_page = (ui and method in ("GET", "HEAD") and not path.startswith(("/api/", "/core/"))
+                          and path not in ("/api", "/core") and "text/html" in (self.headers.get("Accept") or ""))
             route, params, allowed = router.match(method, path)
+            if route is None and not allowed and wants_page:
+                self._send(web.error_page(404))
+                return
             if route is None:
                 self._drain()
                 if allowed:
@@ -255,6 +262,9 @@ def make_handler(router: Router, token: str, core_mode: bool, web=None):
                 return
             except Exception:  # noqa: BLE001 - the API must answer
                 log.error("internal error on %s %s\n%s", method, path, traceback.format_exc())
+                if wants_page:
+                    self._send(web.error_page(500))
+                    return
                 self._error(500, "Interner Fehler. Details stehen im Log von PK95 File.")
                 return
             if not isinstance(resp, Response):

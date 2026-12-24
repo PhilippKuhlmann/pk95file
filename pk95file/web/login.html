@@ -1,153 +1,54 @@
 <!DOCTYPE html>
+<!-- The login page of PK95 Design (site/seiten/anmeldung.html): the sheet with File's logo, from 1024 px on its
+     drawing beside it. The passkey part appears only when passkeys are on (file.js). -->
 <html lang="de">
 
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-
-    <title>Anmeldung · PK95 __APP_NAME__</title>
-    <link rel="icon" href="/ui/logos/__APP_ID__.svg" type="image/svg+xml">
-
-    <script src="/ui/theme.js"></script>
-    <link rel="stylesheet" href="/ui/pk95.css">
-    <script src="/ui/pk95.js" defer></script>
+    <title>Anmeldung · PK95 File</title>
+    <link rel="icon" href="/ui/logos/file.svg?v=__V__" type="image/svg+xml">
+    <script src="/ui/theme.js?v=__V__"></script>
+    <link rel="stylesheet" href="/ui/fonts.css?v=__V__">
+    <link rel="stylesheet" href="/ui/tokens.css?v=__V__">
+    <link rel="stylesheet" href="/ui/components.css?v=__V__">
+    <link rel="stylesheet" href="/static/file.css?v=__V__">
+    <script src="/ui/pk95-ui.js?v=__V__" defer></script>
+    <script src="/static/file.js?v=__V__" defer></script>
 </head>
 
-<body class="antialiased font-DINPro text-gray-900 dark:text-gray-100">
-    <div class="relative">
-        <div class="absolute top-3 right-3 z-20 flex items-center gap-2">
-            <button id="theme-toggle" type="button"
-    data-tip="Zwischen hellem und dunklem Erscheinungsbild wechseln"
-    aria-label="Zwischen hellem und dunklem Erscheinungsbild wechseln"
-    class="bar-btn text-gray-500 dark:text-gray-400 hover:bg-white/70 dark:hover:bg-gray-800">
-    <svg class="w-5 h-5 hidden" id="theme-toggle-dark-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor"
-    stroke-width="1.5" aria-hidden="true">
-    <path stroke-linecap="round" stroke-linejoin="round" d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z" />
-</svg>
-    <svg class="w-5 h-5 hidden" id="theme-toggle-light-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor"
-    stroke-width="1.5" aria-hidden="true">
-    <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2.25m6.364.386l-1.591 1.591M21 12h-2.25m-.386 6.364l-1.591-1.591M12 18.75V21m-4.773-4.227l-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0z" />
-</svg>
-</button>
-        </div>
-
-        <div class="relative grid min-h-screen items-center gap-10 overflow-hidden px-5 py-16 sm:px-10
-            lg:px-12 xl:gap-12 xl:px-16 bg-linear-to-b from-chathams-blue-50 to-chathams-blue-100
-            dark:from-gray-900 dark:to-cerulean-950 lg:grid-cols-[26rem_1fr]">
-
-    <div class="netzplan-raster pointer-events-none absolute inset-0 opacity-60
-                text-chathams-blue-100 dark:text-cerulean-950"></div>
-
-    <div class="relative z-10 mx-auto w-full max-w-md rounded-lg border border-chathams-blue-200 bg-white shadow-xl
-                dark:border-gray-700 dark:bg-gray-800 lg:mx-0">
-
-        <div class="flex items-center justify-between gap-4 border-b border-chathams-blue-100 px-6 py-3
-                    font-mono text-[11px] uppercase tracking-[0.15em] text-gray-500
-                    dark:border-gray-700 dark:text-gray-400">
-            <span>Anmeldung</span>
-            <span class="normal-case">__VERSION__</span>
-        </div>
-
-        <div class="px-6 py-8">
-            <h1 class="mb-8 flex items-center gap-3">
-                <img src="/ui/logos/__APP_ID__.svg" alt="" width="44" height="44" class="h-11 w-11 shrink-0" />
-                <span class="font-CoconPro text-lg uppercase tracking-[0.13em] text-chathams-blue-800 sm:text-xl dark:text-gray-100">
-                    PK95 __APP_NAME__
-                </span>
-            </h1>
-
-            <form method="POST" action="/login">
-                <input type="hidden" name="csrf_token" value="__CSRF__">
-
-                <!-- PK95:DEMO (only in demo mode, PK95_DEMO=1) -->
-                <p class="mb-5 rounded-md bg-cerulean-50 px-3 py-2 text-sm text-cerulean-800 dark:bg-cerulean-950 dark:text-cerulean-200" data-demo-login>
-                    Demo-Modus: Benutzer <strong>demo</strong>, Passwort <strong>pk95-demo-2026</strong>
-                </p>
+<body class="pk">
+    <div class="pk-sheetpage pk-sheetpage--plan">
+        <button type="button" class="pk-iconbtn pk-iconbtn--bar pk-sheetpage__corner" data-pk-theme data-pk-tip="Hell oder dunkel" aria-label="Zwischen hell und dunkel wechseln">{{icon:moon}}{{icon:sun}}</button>
+        <main class="pk-sheet">
+            <div class="pk-sheet__strip"><span>Anmeldung</span><span>__VERSION__</span></div>
+            <div class="pk-sheet__body">
+                <h1 class="pk-sheet__brand"><img src="/ui/logos/file.svg?v=__V__" alt=""><span>PK95 File</span></h1>
+                <!-- PK95:DEMO (only in demo mode) -->
+                <div class="pk-note" data-demo-login><div>Demo-Modus: Benutzer <strong>demo</strong>, Passwort <strong>pk95-demo-2026</strong></div></div>
                 <!-- /PK95:DEMO -->
-
                 <!-- PK95:ERROR (only after a failed login) -->
-                <p role="alert" aria-live="polite"
-        class="flex items-start gap-1.5 gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300 mb-4">
-        <svg class="mt-0.5 h-4 w-4 shrink-0"
-            xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-            <path fill-rule="evenodd" d="M18 10A8 8 0 11 2 10a8 8 0 0116 0zm-9-4a1 1 0 012 0v5a1 1 0 01-2 0V6zm1 9a1.25 1.25 0 110-2.5 1.25 1.25 0 010 2.5z" clip-rule="evenodd" />
-        </svg>
-        <span class="flex flex-col gap-0.5">
-                            <span>__ERROR__</span>
-                    </span>
-    </p>
+                <div class="pk-note pk-note--red" role="alert" data-login-error><div>__ERROR__</div></div>
                 <!-- /PK95:ERROR -->
-
-                <div>
-                    <label class="block font-mono text-[11px] uppercase tracking-[0.12em] text-gray-500 dark:text-gray-400" for="username">
-    Benutzername
-</label>
-                    <input
-        class="rounded-lg shadow-xs dark:bg-gray-700 dark:text-gray-100 disabled:opacity-60 border-gray-300 dark:border-gray-700 focus:border-cerulean-500 focus:ring-cerulean-500 mt-1.5 block w-full" id="username" type="text" name="username" value="__USERNAME__" autocomplete="username" required="required" autofocus="autofocus">
+                <form method="POST" action="/login">
+                    <input type="hidden" name="csrf_token" value="__CSRF__">
+                    <div class="pk-field"><label class="pk-label" for="username">Benutzername</label><input class="pk-input" id="username" name="username" value="__USERNAME__" autocomplete="username" required autofocus></div>
+                    <div class="pk-field"><label class="pk-label" for="password">Passwort</label>
+                        <div class="pk-inputwrap"><input class="pk-input" id="password" name="password" type="password" autocomplete="current-password" required><button type="button" class="pk-iconbtn" data-pk-password aria-pressed="false" aria-label="Passwort anzeigen">{{icon:eye}}</button></div>
+                    </div>
+                    <label class="pk-check"><input type="checkbox" id="remember_me" name="remember" value="1"><span>Angemeldet bleiben</span></label>
+                    <button type="submit" class="pk-btn pk-btn--wide">Anmelden</button>
+                </form>
+                <div data-passkey-login hidden>
+                    <div class="pk-or">oder</div>
+                    <button type="button" class="pk-btn pk-btn--plain pk-btn--wide" data-passkey-signin>{{icon:key}} Mit Passkey anmelden</button>
+                    <p class="pk-error" role="alert" data-passkey-error hidden></p>
                 </div>
-
-                <div class="mt-5">
-                    <label class="block font-mono text-[11px] uppercase tracking-[0.12em] text-gray-500 dark:text-gray-400" for="password">
-    Passwort
-</label>
-                    <div class="relative mt-1.5" x-data="{ show: false }">
-    <input
-        class="rounded-lg shadow-xs dark:bg-gray-700 dark:text-gray-100 disabled:opacity-60 border-gray-300 dark:border-gray-700 focus:border-cerulean-500 focus:ring-cerulean-500 block w-full pr-10" id="password" name="password" type="password" autocomplete="current-password" x-bind:type="show ? 'text' : 'password'" required="required">
-    <button type="button" x-on:click="show = !show" tabindex="-1"
-        x-bind:aria-label="show ? 'Passwort verbergen' : 'Passwort anzeigen'"
-        class="absolute inset-y-0 right-0 flex items-center px-3 text-gray-400 hover:text-cerulean-600
-               focus:outline-hidden dark:text-gray-500 dark:hover:text-gray-300">
-        <svg class="w-5 h-5 h-5 w-5" x-show="!show" fill="none" viewBox="0 0 24 24" stroke="currentColor"
-    stroke-width="1.7" aria-hidden="true">
-    <path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-</svg>
-        <svg class="w-5 h-5 h-5 w-5" x-show="show" x-cloak="x-cloak" fill="none" viewBox="0 0 24 24" stroke="currentColor"
-    stroke-width="1.7" aria-hidden="true">
-    <path stroke-linecap="round" stroke-linejoin="round" d="M3.98 8.223A10.477 10.477 0 001.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.45 10.45 0 0112 4.5c4.756 0 8.773 3.162 10.065 7.498a10.522 10.522 0 01-4.293 5.774M6.228 6.228L3 3m3.228 3.228l3.65 3.65m7.894 7.894L21 21m-3.228-3.228l-3.65-3.65m0 0a3 3 0 10-4.243-4.243m4.242 4.242L9.88 9.88" />
-</svg>
-    </button>
-</div>
-                </div>
-
-                <label for="remember_me" class="mt-5 inline-flex w-fit cursor-pointer items-center">
-                    <input id="remember_me" type="checkbox" name="remember" value="1"
-                        class="rounded border-gray-300 text-cerulean-600 shadow-xs focus:ring-cerulean-500">
-                    <span class="ml-2 text-sm text-gray-600 dark:text-gray-300">Angemeldet bleiben</span>
-                </label>
-
-                <button type="submit" class="items-center justify-center gap-1.5 rounded-lg font-DINPro-bold shadow-xs transition-colors focus:outline-hidden focus:ring-2 focus:ring-offset-2 disabled:opacity-50 dark:focus:ring-offset-gray-800 flex w-full px-4 py-2.5 bg-cerulean-600 text-white hover:bg-cerulean-700 focus:ring-cerulean-500 mt-7"
-    >
-    Anmelden
-</button>
-            </form>
-
-            <div x-data="pk95PasskeyLogin" x-show="bereit" x-cloak data-passkey-login>
-                <div class="my-5 flex items-center gap-3 text-xs text-gray-500 dark:text-gray-400">
-                    <span class="h-px flex-1 bg-gray-200 dark:bg-gray-700"></span>oder<span class="h-px flex-1 bg-gray-200 dark:bg-gray-700"></span>
-                </div>
-                <button type="button" class="items-center justify-center gap-1.5 rounded-lg font-DINPro-bold shadow-xs transition-colors focus:outline-hidden focus:ring-2 focus:ring-offset-2 disabled:opacity-50 dark:focus:ring-offset-gray-800 flex w-full px-4 py-2.5 bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 focus:ring-cerulean-500 dark:bg-gray-700 dark:text-gray-200 dark:border-gray-600 dark:hover:bg-gray-600" x-on:click="anmelden()" x-bind:disabled="busy"
-    >
-    <svg class="w-5 h-5 h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"
-    stroke-width="1.5" aria-hidden="true">
-    <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 5.25a3 3 0 013 3m3 0a6 6 0 01-7.029 5.912c-.563-.097-1.159.026-1.563.43L10.5 17.25H8.25v2.25H6v2.25H2.25v-2.818c0-.597.237-1.17.659-1.591l6.499-6.499c.404-.404.527-1 .43-1.563A6 6 0 1121.75 8.25z" />
-</svg>
-Mit Passkey anmelden
-</button>
-                <p x-show="fehler" x-cloak x-text="fehler" role="alert" class="mt-3 text-sm text-red-600 dark:text-red-400"></p>
             </div>
-        </div>
-
-                    <div class="border-t border-chathams-blue-100 px-6 py-4 text-sm leading-relaxed text-gray-500
-                        dark:border-gray-700 dark:text-gray-400">
-                __APP_TAGLINE__
-            </div>
-            </div>
-
-        <img src="/ui/plans/__APP_ID__.svg" alt="" loading="lazy" width="760" height="596"
-            class="pointer-events-none relative hidden h-auto max-h-[82vh] w-full lg:block lg:dark:hidden" />
-        <img src="/ui/plans/__APP_ID__-dark.svg" alt="" loading="lazy" width="760" height="596"
-            class="pointer-events-none relative hidden h-auto max-h-[82vh] w-full lg:dark:block" />
-    </div>
+            <div class="pk-sheet__foot">__APP_TAGLINE__</div>
+        </main>
+        <img class="pk-sheetpage__plan" src="/ui/plans/file.svg?v=__V__" alt="" loading="lazy">
+        <img class="pk-sheetpage__plan pk-sheetpage__plan--dark" src="/ui/plans/file-dark.svg?v=__V__" alt="" loading="lazy">
     </div>
 </body>
 

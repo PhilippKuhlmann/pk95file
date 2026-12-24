@@ -28,8 +28,8 @@ from .store import load_json, save_json
 log = logging.getLogger("pk95file.web")
 
 HERE = os.path.dirname(__file__)
-UI_DIR = os.path.join(HERE, "ui")              # copy of ui-kit/dist (Core v1.42.1, only File's plans), served under /ui/
-WEB_DIR = os.path.join(HERE, "web")            # layout.html, login.html (from the kit), pages/, static/
+UI_DIR = os.path.join(HERE, "ui")              # copy of pk95design/ui (only File's logo and plan), served under /ui/
+WEB_DIR = os.path.join(HERE, "web")            # layout.html, login.html, error.html, pages/, static/
 COOKIE = "pk95file_session"
 SESSION_TTL = 12 * 3600       # idle limit of a normal session (the cookie itself ends with the browser)
 REMEMBER_TTL = 30 * 86400     # "Angemeldet bleiben"
@@ -42,21 +42,24 @@ TAGLINE = "Dateiserver in der Domäne von PK95 AD: Freigaben, Rechte, Papierkorb
 TYPES = {".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml",
          ".json": "application/json", ".woff2": "font/woff2", ".html": "text/html; charset=utf-8"}
 
+# The error pages of the web interface (PK95 Design, site/seiten/fehler*.html): what happened, one way on.
+ERRORS = {
+    403: ("Kein Zugriff", "Diese Seite ist für dein Konto gesperrt.", "/", "Zum Dateiserver"),
+    404: ("Diese Seite gibt es nicht", "Vielleicht ist die Adresse falsch geschrieben. Alle Seiten von PK95 File "
+                                       "erreichst du über den Dateiserver.", "/", "Zum Dateiserver"),
+    419: ("Formular abgelaufen", "Das Formular war zu lange offen oder du bist inzwischen abgemeldet. Lade die Seite "
+                                 "neu und versuche es noch einmal.", "/", "Neu laden"),
+    429: ("Zu viele Versuche", "Zum Schutz vor fremden Zugriffen ist die Anmeldung kurz gesperrt.", "/login",
+          "Zur Anmeldung"),
+    500: ("Da ist etwas schiefgelaufen", "Der Fehler liegt an PK95 File, nicht an dir. Kommt er wieder, steht der "
+                                         "Grund im Protokoll.", "", "Neu laden"),
+}
+
 PAGES = [  # (key, path, label, icon): the File pages of Core, in Core's order
     ("server", "/", "Dateiserver", "server"),
     ("shares", "/freigaben", "Freigaben", "box"),
     ("sessions", "/sitzungen", "Sitzungen", "user"),
 ]
-NAV_ON = ("group flex items-center w-full rounded-lg font-medium transition-colors p-2 text-sm/normal bg-cerulean-50 "
-          "text-cerulean-700 dark:bg-gray-700 dark:text-cerulean-400")
-NAV_OFF = ("group flex items-center w-full rounded-lg font-medium transition-colors p-2 text-sm/normal text-gray-700 "
-           "hover:bg-gray-100 hover:text-cerulean-700 dark:text-gray-200 dark:hover:bg-gray-700/50 "
-           "dark:hover:text-cerulean-400")
-ICON_ON = "w-5 h-5 shrink-0 transition-colors text-cerulean-600 dark:text-cerulean-500"
-ICON_OFF = ("w-5 h-5 shrink-0 transition-colors text-gray-400 group-hover:text-cerulean-600 dark:text-gray-500 "
-            "dark:group-hover:text-cerulean-500")
-
-
 def _digest(value: str) -> bytes:
     return hashlib.sha256(value.encode("utf-8")).digest()
 
@@ -187,6 +190,11 @@ class WebUi:
         for k in gone:
             del self._sessions[k]
         return remembered
+
+    @staticmethod
+    def error_page(code: int, text: str = "", wait: int = 0) -> Response:
+        """For httpapi: an error page of the web interface (404 of an unknown page, 500)."""
+        return error_page(code, text, wait)
 
     # -- credentials and login limit -----------------------------------------------------------------------------
     def check(self, user: str, password: str) -> bool:
@@ -337,45 +345,67 @@ def _demo_blocks(text: str, demo: bool) -> str:
     return re.sub(r"[ \t]*<!-- PK95:DEMO.*?<!-- /PK95:DEMO -->\n?", "", text, flags=re.S)
 
 
+def _symbols() -> set[str]:
+    with open(os.path.join(UI_DIR, "icons.svg"), encoding="utf-8") as fh:
+        return set(re.findall(r'<symbol[^>]* id="([a-z0-9-]+)"', fh.read()))
+
+
+ICONS = _symbols()
+
+
+def icon(name: str) -> str:
+    """A symbol of ui/icons.svg; an unknown name raises, so a typo fails the page tests."""
+    if name not in ICONS:
+        raise KeyError(f"no icon {name!r} in ui/icons.svg")
+    return f'<svg class="pk-icon" aria-hidden="true"><use href="/ui/icons.svg?v={VERSION}#{name}"/></svg>'
+
+
+def _template(*parts: str) -> str:
+    """A template with {{icon:name}} and __V__ (the version for the asset links) filled in."""
+    text = re.sub(r"\{\{icon:([a-z0-9-]+)\}\}", lambda m: icon(m[1]), _read(*parts))
+    return text.replace("__V__", html.escape(VERSION, quote=True))
+
+
 def nav(current: str) -> str:
     items = []
-    for key, path, label, icon in PAGES:
-        on = key == current
-        current_attr = ' aria-current="page"' if on else ""
-        items.append(
-            f'<li><a href="{path}"{current_attr} class="{NAV_ON if on else NAV_OFF}">'
-            f'<svg class="{ICON_ON if on else ICON_OFF}" fill="none" stroke="currentColor" stroke-width="1.5" '
-            f'aria-hidden="true"><use href="/ui/icons.svg#{icon}"/></svg>'
-            f'<span class="flex-1 text-left truncate ml-3">{label}</span></a></li>')
+    for key, path, label, name in PAGES:
+        current_attr = ' aria-current="page"' if key == current else ""
+        items.append(f'<li><a href="{path}"{current_attr}>{icon(name)}<span>{label}</span></a></li>')
     return "\n".join(items)
 
 
 def render_page(key: str, session: dict, demo: bool = False) -> str:
-    title = next(p[2] for p in PAGES if p[0] == key)
+    """A page in the frame (top bar, sidebar); "account" is the passkeys page from the user menu."""
+    title = "Passkeys" if key == "account" else next(p[2] for p in PAGES if p[0] == key)
     user = session["user"]
-    page = _fill(_read("layout.html"), {"APP_ID": "file", "APP_NAME": "File", "VERSION": VERSION, "TITLE": title,
-                                         "USER": user, "USER_INITIALS": user[:2].upper(), "CSRF": session["csrf"]})
-    page = re.sub(r"[ \t]*<!-- PK95:HEAD[^>]*-->", '    <script src="/static/file.js" defer></script>', page, count=1)
+    page = _fill(_template("layout.html"), {"VERSION": VERSION, "TITLE": title, "USER": user,
+                                             "USER_INITIALS": user[:2].upper(), "CSRF": session["csrf"]})
     page = _between(page, "PK95:NAV", "PK95:NAV", nav(key))
-    return _demo_blocks(_between(page, "PK95:CONTENT", "PK95:CONTENT", _read("pages", f"{key}.html")), demo)
+    return _demo_blocks(_between(page, "PK95:CONTENT", "PK95:CONTENT", _template("pages", f"{key}.html")), demo)
 
 
 def render_account(session: dict, demo: bool = False) -> str:
-    user = session["user"]
-    page = _fill(_read("account.html"), {"APP_ID": "file", "APP_NAME": "File", "VERSION": VERSION, "TITLE": "Passkeys",
-                                          "USER": user, "USER_INITIALS": user[:2].upper(), "CSRF": session["csrf"]})
-    page = re.sub(r"[ \t]*<!-- PK95:HEAD[^>]*-->", '    <script src="/static/file.js" defer></script>', page, count=1)
-    return _demo_blocks(_between(page, "PK95:NAV", "PK95:NAV", nav("")), demo)
+    return render_page("account", session, demo)
 
 
 def render_login(session: dict, username: str = "", error: str = "", demo: bool = False) -> str:
-    page = _fill(_read("login.html"), {"APP_ID": "file", "APP_NAME": "File", "VERSION": VERSION,
-                                        "CSRF": session["csrf"], "USERNAME": username, "ERROR": error,
-                                        "APP_TAGLINE": TAGLINE, "TITLE": "Anmeldung"})
+    page = _fill(_template("login.html"), {"VERSION": VERSION, "CSRF": session["csrf"], "USERNAME": username,
+                                            "ERROR": error, "APP_TAGLINE": TAGLINE})
     if not error:
         page = _between(page, "PK95:ERROR", "PK95:ERROR", "")
-    page = page.replace("<!-- PK95:ERROR (only after a failed login) -->", "").replace("<!-- /PK95:ERROR -->", "")
+    page = re.sub(r"[ \t]*<!-- /?PK95:ERROR[^>]*-->\n?", "", page)
     return _demo_blocks(page, demo)
+
+
+def render_error(code: int, text: str = "", wait: int = 0) -> str:
+    title, standard, href, button = ERRORS.get(code, ERRORS[500])
+    page = _fill(_template("error.html"), {"VERSION": VERSION, "CODE": code, "TITLE": title, "TEXT": text or standard,
+                                            "HREF": href, "BUTTON": button})
+    return page.replace(' data-pk-wait="__WAIT__"', f' data-pk-wait="{int(wait)}"' if wait > 0 else "")
+
+
+def error_page(code: int, text: str = "", wait: int = 0) -> Response:
+    return _html(render_error(code, text, wait), code)
 
 
 def _html(body: str, status: int = 200, headers: list | None = None) -> Response:
@@ -386,14 +416,20 @@ def _redirect(location: str, headers: list | None = None) -> Response:
     return Response(303, None, headers=[("Location", location)] + (headers or []))
 
 
-def _static(base: str, rel: str) -> Response:
-    path = os.path.realpath(os.path.join(base, rel))
+def _static(base: str, req) -> Response:
+    """ui/ and static/. Linked with ?v=<version>: kept a week. Without it (the fonts of fonts.css, an old tab): checked
+    against its ETag, so an update never shows an old file."""
+    path = os.path.realpath(os.path.join(base, req.params["rel"]))
     if not path.startswith(os.path.realpath(base) + os.sep) or not os.path.isfile(path):
         return Response(404, {"error": "Nicht gefunden."})
     with open(path, "rb") as fh:
         data = fh.read()
-    ctype = TYPES.get(os.path.splitext(path)[1], "application/octet-stream")
-    return Response(200, data, ctype, [("Cache-Control", "public, max-age=3600")])
+    tag = '"' + hashlib.sha256(data).hexdigest()[:16] + '"'
+    cache = "public, max-age=604800, immutable" if req.q("v") == VERSION else "no-cache"
+    headers = [("Cache-Control", cache), ("ETag", tag)]
+    if (req.headers.get("If-None-Match") or "") == tag:
+        return Response(304, None, headers=headers)
+    return Response(200, data, TYPES.get(os.path.splitext(path)[1], "application/octet-stream"), headers)
 
 
 # -- routes ------------------------------------------------------------------------------------------------------------
@@ -431,10 +467,9 @@ def register(router, ui: WebUi) -> None:
             return _html(render_login(s, username, "Die Anmeldeseite war abgelaufen. Bitte erneut anmelden.", ui.demo), 403,
                          [ui.cookie(sid, req.headers)])
         wait = ui.blocked(req.remote)
-        if wait:
+        if wait:  # the 429 page, its button counts down the wait
             minutes = max(1, (wait + 59) // 60)
-            return _html(render_login(s, username, f"Zu viele Fehlversuche. Bitte in {minutes} Minuten erneut "
-                                                   "versuchen.", ui.demo), 429)
+            return error_page(429, f"{ERRORS[429][1]} Bitte in {minutes} Minuten erneut versuchen.", wait)
         if not ui.check(username, str(form.get("password", ""))):
             ui.failed(req.remote)
             log.warning("web: failed login for %r from %s", username, req.remote)
@@ -449,7 +484,9 @@ def register(router, ui: WebUi) -> None:
     def logout(req):
         s = req.session
         form = req.body if isinstance(req.body, dict) else {}
-        if s is not None and ui.csrf_ok(s, form.get("csrf_token")):
+        if s is not None and s.get("authed"):
+            if not ui.csrf_ok(s, form.get("csrf_token")):
+                return error_page(419)
             ui.drop(s["id"])
         return _redirect("/login", [ui.cookie("", req.headers, clear=True)])
 
@@ -457,9 +494,8 @@ def register(router, ui: WebUi) -> None:
     router.add("GET", "/login", login_form, auth="web")
     router.add("POST", "/login", login, auth="web", form=True)
     router.add("POST", "/logout", logout, auth="web", form=True)
-    router.add("GET", "/ui/{rel:.+}", lambda req: _static(UI_DIR, req.params["rel"]), auth=False)
-    router.add("GET", "/static/{rel:.+}", lambda req: _static(os.path.join(WEB_DIR, "static"), req.params["rel"]),
-               auth=False)
+    router.add("GET", "/ui/{rel:.+}", lambda req: _static(UI_DIR, req), auth=False)
+    router.add("GET", "/static/{rel:.+}", lambda req: _static(os.path.join(WEB_DIR, "static"), req), auth=False)
 
 
 # -- passkeys and /account (Core's UI kit README → "Passkeys") -----------------------------------------------------

@@ -105,7 +105,7 @@ Voraussetzungen:
 ```yaml
 services:
   file:
-    image: ghcr.io/philippkuhlmann/pk95-file:1.7.2
+    image: ghcr.io/philippkuhlmann/pk95-file:1.8.0
     container_name: pk95-file
     restart: unless-stopped
     network_mode: host
@@ -171,8 +171,9 @@ Sicherung: `docker compose stop`, dann die drei Volumes und den Datenordner mit 
 
 ## Eigenständig mit Oberfläche
 
-Ab Version 1.2.0 bringt PK95 File eine eigene Weboberfläche im Design von PK95 Core mit: dieselben Seiten
-*Dateiserver*, *Freigaben* und *Sitzungen*, mit Einrichtung, Rechten, Papierkorb, Vorgängerversionen und Kontingent.
+Ab Version 1.2.0 bringt PK95 File eine eigene Weboberfläche mit, seit 1.8.0 im PK95 Design wie PK95 Core: dieselben
+Seiten *Dateiserver*, *Freigaben* und *Sitzungen*, mit Einrichtung, Rechten, Papierkorb, Vorgängerversionen und
+Kontingent, hell und dunkel, auch auf dem Handy.
 Sie ist **nur aktiv, wenn ein Passwort gesetzt ist**; ohne die Variablen bleibt alles wie oben (unter Core setzt sie
 niemand).
 
@@ -187,7 +188,7 @@ docker run -d --name pk95-file --restart unless-stopped --network host --cap-add
   -e PK95_UI_URL=https://files.example.com -e TZ=Europe/Berlin \
   -v file_samba:/var/lib/samba -v file_config:/etc/samba -v file_data:/var/lib/pk95file \
   -v /srv/pk95/files:/srv/files \
-  ghcr.io/philippkuhlmann/pk95-file:1.7.2
+  ghcr.io/philippkuhlmann/pk95-file:1.8.0
 ```
 
 Oder in der `compose.yaml` von oben unter `environment:` ergänzen:
@@ -242,7 +243,7 @@ Kontingenten, Vorgängerversionen und Papierkorb, dazu Sitzungen und offene Date
 Domänenbeitritt und keine Verbindung nach außen. Gedacht für die Demo auf der PK95-Webseite und für Screenshots.
 
 ```bash
-docker run --rm -p 8445:8445 -e PK95_DEMO=1 ghcr.io/philippkuhlmann/pk95-file:1.7.2
+docker run --rm -p 8445:8445 -e PK95_DEMO=1 ghcr.io/philippkuhlmann/pk95-file:1.8.0
 ```
 
 Dann `http://localhost:8445/` öffnen und mit Benutzer `demo`, Passwort `pk95-demo-2026` anmelden.
