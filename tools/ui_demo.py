@@ -3,12 +3,15 @@
 
     python3 tools/ui_demo.py [port]        →  http://127.0.0.1:8446/   (/demo-login shows the login page)
 
-?theme=dark or ?theme=light forces the appearance (for screenshots).
+?theme=dark or ?theme=light forces the appearance, ?click=<CSS selector> clicks that element once the page has loaded
+(to show a dialog in a screenshot), ?click2=<selector> then clicks a second one (a button inside it).
 """
 
 from __future__ import annotations
 
+import json
 import os
+import re
 import signal
 import sys
 
@@ -53,9 +56,14 @@ def theme(handler):
         resp = handler(req)
         mode = req.q("theme")
         if mode in ("dark", "light") and isinstance(getattr(resp, "body", None), str):
-            resp.body = resp.body.replace('<script src="/ui/theme.js"></script>',
-                                          f'<script>localStorage.setItem("color-theme", "{mode}")</script>'
-                                          '<script src="/ui/theme.js"></script>', 1)
+            resp.body = re.sub(r'<script src="/ui/theme\.js[^"]*"></script>',
+                               lambda m: f'<script>localStorage.setItem("color-theme", "{mode}")</script>' + m[0], resp.body, count=1)
+        clicks = [c for c in (req.q("click"), req.q("click2")) if c]
+        if clicks and isinstance(getattr(resp, "body", None), str):
+            script = ("<script>addEventListener('load', () => { const steps = %s; let i = 0; const next = () => { const el = "
+                      "document.querySelector(steps[i]); if (el) el.click(); if (++i < steps.length) setTimeout(next, 700); }; "
+                      "setTimeout(next, 1200); });</script>" % json.dumps(clicks).replace("<", "\\u003c"))
+            resp.body = resp.body.replace("</body>", script + "</body>", 1)
         return resp
     return wrapped
 

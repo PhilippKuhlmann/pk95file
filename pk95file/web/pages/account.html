@@ -1,0 +1,33 @@
+<!-- Passkeys (user menu → "Passkeys"): the list, adding one and the password check before it. The behaviour is
+     static/file.js (passkeys), the server side web.py (register_passkeys). -->
+<div class="pk-stack" data-page="account">
+    <div class="pk-pagehead"><div><h1>Passkeys</h1><p>Melde dich mit Fingerabdruck, Gesicht oder Geräte-PIN an statt mit dem Passwort. Das Passwort bleibt als Ersatz gültig.</p></div></div>
+
+    <section class="pk-panel pk-panel--flush pk-narrow" data-passkeys>
+        <div class="pk-panel__head"><h2 class="pk-panel__title">Deine Passkeys</h2></div>
+        <div class="pk-pad pk-stack" aria-hidden="true" data-passkeys-loading><span class="pk-skeleton"></span><span class="pk-skeleton"></span></div>
+        <ul class="pk-list" data-passkey-list hidden></ul>
+        <div class="pk-pad pk-stack" data-passkeys-body hidden>
+            <div class="pk-empty" data-passkey-empty hidden>{{icon:key}}<div><b>Noch kein Passkey angelegt</b><p>Gib dem ersten einen Namen, an dem du das Gerät erkennst.</p></div></div>
+            <div class="pk-note pk-note--yellow" data-passkey-hint hidden><div></div></div>
+            <form class="pk-form" data-passkey-add hidden>
+                <div class="pk-field">
+                    <label class="pk-label pk-label--required" for="passkey-name">Name</label>
+                    <input class="pk-input" id="passkey-name" name="name" type="text" maxlength="60" placeholder="z. B. MacBook" autocomplete="off">
+                </div>
+                <div class="pk-actions pk-actions--end pk-form__wide"><button type="submit" class="pk-btn">{{icon:plus}} Passkey hinzufügen</button></div>
+            </form>
+            <form class="pk-form" data-passkey-confirm hidden>
+                <div class="pk-field">
+                    <label class="pk-label" for="passkey-password">Zur Sicherheit: aktuelles Passwort</label>
+                    <div class="pk-inputwrap"><input class="pk-input" id="passkey-password" name="password" type="password" autocomplete="current-password"><button type="button" class="pk-iconbtn" data-pk-password aria-pressed="false" aria-label="Passwort anzeigen">{{icon:eye}}</button></div>
+                </div>
+                <div class="pk-actions pk-actions--end pk-form__wide">
+                    <button type="button" class="pk-btn pk-btn--plain" data-passkey-cancel>Abbrechen</button>
+                    <button type="submit" class="pk-btn">Bestätigen</button>
+                </div>
+            </form>
+            <p class="pk-error" role="alert" data-passkey-error hidden></p>
+        </div>
+    </section>
+</div>

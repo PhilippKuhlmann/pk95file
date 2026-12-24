@@ -9,7 +9,7 @@ import threading
 import unittest
 from urllib.parse import urlencode
 
-from pk95file import config, httpapi, routes, web
+from pk95file import VERSION, config, httpapi, routes, web
 from pk95file.app import App
 from pk95file.web import WebUi, trusted_proxies
 
@@ -75,7 +75,7 @@ class OffWithoutPasswordTest(unittest.TestCase):
             self.assertEqual(status, 200)
             self.assertIn("PK95 Core", body)  # the Core note, as before
             self.assertEqual(c.call("GET", "/login")[0], 404)
-            self.assertEqual(c.call("GET", "/ui/pk95.css")[0], 404)
+            self.assertEqual(c.call("GET", "/ui/components.css")[0], 404)
             self.assertEqual(c.call("GET", "/api/status")[0], 401)
         finally:
             server.shutdown(); server.server_close(); tmp.cleanup()
@@ -118,7 +118,7 @@ class WebTest(unittest.TestCase):
         self.assertIn("Dateiserver", page)
         self.assertIn('href="/freigaben"', page)
         self.assertIn('aria-current="page"', page)
-        self.assertIn('src="/static/file.js"', page)
+        self.assertIn(f'src="/static/file.js?v={VERSION}"', page)
         self.assertNotIn(TOKEN, page)
         token = self.c.csrf(page)
         self.assertEqual(self.c.call("GET", "/freigaben")[0], 200)
@@ -142,12 +142,20 @@ class WebTest(unittest.TestCase):
             self.assertEqual(self.c.login(password="falsch")[0], 401)
         status, _, page = self.c.login()
         self.assertEqual(status, 429)
-        self.assertIn("Zu viele Fehlversuche", page)
+        self.assertIn('data-error-page="429"', page)  # the error page, its button counts down the wait
+        self.assertIn("Zu viele Versuche", page)
+        self.assertRegex(page, r'data-pk-wait="\d+"')
 
     def test_static(self):
-        status, resp, _ = self.c.call("GET", "/ui/pk95.css")
+        status, resp, _ = self.c.call("GET", "/ui/components.css")
         self.assertEqual(status, 200)
         self.assertTrue(resp.getheader("Content-Type").startswith("text/css"))
+        # linked with the version: kept a week; without it: checked against the ETag, so an update shows no old file
+        self.assertEqual(resp.getheader("Cache-Control"), "no-cache")
+        tag = resp.getheader("ETag")
+        self.assertEqual(self.c.call("GET", "/ui/components.css", headers={"If-None-Match": tag})[0], 304)
+        _, resp, _ = self.c.call("GET", f"/ui/components.css?v={VERSION}")
+        self.assertIn("immutable", resp.getheader("Cache-Control"))
         self.assertEqual(self.c.call("GET", "/static/file.js")[0], 200)
         self.assertEqual(self.c.call("GET", "/ui/../web.py")[0], 404)
         self.assertEqual(self.c.call("GET", "/ui/%2e%2e/web.py")[0], 404)
@@ -156,7 +164,7 @@ class WebTest(unittest.TestCase):
     def test_login_drawing(self):
         _, _, page = self.c.call("GET", "/login")
         for name in ("file.svg", "file-dark.svg"):
-            self.assertEqual(page.count(f'<img src="/ui/plans/{name}"'), 1, name)
+            self.assertEqual(page.count(f'src="/ui/plans/{name}?v={VERSION}"'), 1, name)
             status, resp, svg = Client(self.c.port).call("GET", f"/ui/plans/{name}")  # no session
             self.assertEqual((status, resp.getheader("Content-Type")), (200, "image/svg+xml"), name)
             self.assertTrue(svg.startswith("<svg "), name)

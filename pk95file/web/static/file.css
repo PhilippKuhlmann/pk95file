@@ -1,0 +1,25 @@
+/*
+ * PK95 File: the little the PK95 Design blocks leave to the app. Colours only via var(--pk-…).
+ * Places marked "missing block" are on the list for pk95design.
+ */
+
+/* Spacing between the parts of a panel or dialog section */
+.file-gap { margin-top: var(--pk-space-3); }
+
+/* A heading inside a panel, below its title (setup: "Datenordner …") */
+.file-h3 { margin: 0 0 var(--pk-space-2); font-size: var(--pk-text); font-weight: 600; }
+
+/* The log of the domain join: long lines wrap, it stays readable on a phone (missing block: a log box) */
+.file-log { margin: 0; max-height: 320px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+            font: var(--pk-text-small)/1.5 var(--pk-mono); color: var(--pk-ink-2); }
+
+/* The fixed rights of a share (Domain Admins, SYSTEM): a quiet list with a lock */
+.file-fixed { margin: var(--pk-space-3) 0 0; padding: 0; list-style: none; color: var(--pk-muted); font-size: var(--pk-text-small); }
+.file-fixed li { display: flex; align-items: center; gap: var(--pk-space-2); padding: 2px 0; }
+
+/* The weekdays of the snapshot schedule: seven boxes in a row that wrap (missing block: checkboxes inline) */
+.file-days { display: flex; flex-wrap: wrap; gap: var(--pk-space-2) var(--pk-space-4); }
+
+/* A sentence and a small button on one line, the button goes below on a narrow dialog */
+.file-split { justify-content: space-between; }
+.file-split > p { flex: 1 1 260px; margin: 0; }
