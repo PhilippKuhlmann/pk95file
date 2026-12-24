@@ -389,8 +389,9 @@ def render_account(session: dict, demo: bool = False) -> str:
 
 
 def render_login(session: dict, username: str = "", error: str = "", demo: bool = False) -> str:
-    page = _fill(_template("login.html"), {"VERSION": VERSION, "CSRF": session["csrf"], "USERNAME": username,
-                                            "ERROR": error, "APP_TAGLINE": TAGLINE})
+    user, password = (demo_mode.USER, demo_mode.PASSWORD) if demo else ("", "")
+    page = _fill(_template("login.html"), {"VERSION": VERSION, "CSRF": session["csrf"], "USERNAME": username or user,
+                                            "PASSWORD": password, "ERROR": error, "APP_TAGLINE": TAGLINE})
     if not error:
         page = _between(page, "PK95:ERROR", "PK95:ERROR", "")
     page = re.sub(r"[ \t]*<!-- /?PK95:ERROR[^>]*-->\n?", "", page)
