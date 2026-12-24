@@ -188,7 +188,10 @@ class DemoTest(unittest.TestCase):
         # login: the hint, the demo account, the login limit stays on
         _, _, page = self.c.call("GET", "/login")
         self.assertIn("data-demo-login", page)
-        self.assertIn("pk95-demo-2026", page)
+        self.assertIn('name="username" value="demo"', page)
+        self.assertIn('value="pk95-demo-2026"', page)
+        self.assertIn('autofocus>Anmelden</button>', page)
+        self.assertEqual(page.count("autofocus"), 1)
         self.assertNotIn("PK95:DEMO", page)
         status, _, _ = self.c.call("POST", "/login", form={"username": "demo", "password": "falsch",
                                                             "csrf_token": self.c.csrf(page)})

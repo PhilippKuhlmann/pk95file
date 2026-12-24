@@ -25,19 +25,20 @@
             <div class="pk-sheet__body">
                 <h1 class="pk-sheet__brand"><img src="/ui/logos/file.svg?v=__V__" alt=""><span>PK95 File</span></h1>
                 <!-- PK95:DEMO (only in demo mode) -->
-                <div class="pk-note" data-demo-login><div>Demo-Modus: Benutzer <strong>demo</strong>, Passwort <strong>pk95-demo-2026</strong></div></div>
+                <div class="pk-note" role="note" data-demo-login><div><b>Demo</b>Alle Daten sind Beispieldaten. Die Felder sind schon ausgefüllt.
+                    <dl class="pk-note__list"><dt>Benutzer</dt><dd>demo</dd><dt>Passwort</dt><dd>pk95-demo-2026</dd></dl></div></div>
                 <!-- /PK95:DEMO -->
                 <!-- PK95:ERROR (only after a failed login) -->
                 <div class="pk-note pk-note--red" role="alert" data-login-error><div>__ERROR__</div></div>
                 <!-- /PK95:ERROR -->
                 <form method="POST" action="/login">
                     <input type="hidden" name="csrf_token" value="__CSRF__">
-                    <div class="pk-field"><label class="pk-label" for="username">Benutzername</label><input class="pk-input" id="username" name="username" value="__USERNAME__" autocomplete="username" required autofocus></div>
+                    <div class="pk-field"><label class="pk-label" for="username">Benutzername</label><input class="pk-input" id="username" name="username" value="__USERNAME__" autocomplete="username" required__NAME_FOCUS__></div>
                     <div class="pk-field"><label class="pk-label" for="password">Passwort</label>
-                        <div class="pk-inputwrap"><input class="pk-input" id="password" name="password" type="password" autocomplete="current-password" required><button type="button" class="pk-iconbtn" data-pk-password aria-pressed="false" aria-label="Passwort anzeigen">{{icon:eye}}</button></div>
+                        <div class="pk-inputwrap"><input class="pk-input" id="password" name="password" type="password" autocomplete="current-password" value="__PASSWORD__" required><button type="button" class="pk-iconbtn" data-pk-password aria-pressed="false" aria-label="Passwort anzeigen">{{icon:eye}}</button></div>
                     </div>
                     <label class="pk-check"><input type="checkbox" id="remember_me" name="remember" value="1"><span>Angemeldet bleiben</span></label>
-                    <button type="submit" class="pk-btn pk-btn--wide">Anmelden</button>
+                    <button type="submit" class="pk-btn pk-btn--wide"__BUTTON_FOCUS__>Anmelden</button>
                 </form>
                 <div data-passkey-login hidden>
                     <div class="pk-or">oder</div>
