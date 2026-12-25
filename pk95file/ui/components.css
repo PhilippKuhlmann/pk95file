@@ -472,6 +472,7 @@ textarea.pk-input { display: block; min-height: 84px; max-height: 50dvh; resize:
 .pk-combo__none { padding: 10px 12px; color: var(--pk-muted); }
 /* Datum und Uhrzeit: pk95-ui.js baut sie aus <input type="date"> und <input type="time"> */
 .pk-date, .pk-number { position: relative; min-width: 0; }
+.pk .pk-date > .pk-input, .pk .pk-number > input { width: 100%; } /* die Breite gibt die Hülle vor */
 .pk .pk-date > .pk-input { padding-right: 44px; font-variant-numeric: tabular-nums; }
 .pk-date > .pk-iconbtn { position: absolute; top: 5px; right: 5px; }
 .pk-date > .pk-iconbtn .pk-icon { width: 18px; height: 18px; }
@@ -542,7 +543,10 @@ textarea.pk-input { display: block; min-height: 84px; max-height: 50dvh; resize:
 .pk-switch:disabled { opacity: .5; cursor: default; }
 .pk-setting { display: flex; align-items: center; justify-content: space-between; gap: var(--pk-space-5); padding: var(--pk-space-3) 0; border-top: 1px solid var(--pk-line-soft); }
 .pk-setting:first-of-type { border-top: 0; }
-.pk-setting small { display: block; color: var(--pk-muted); font-size: var(--pk-text-small); }
+.pk-setting small { display: block; max-width: 80ch; color: var(--pk-muted); font-size: var(--pk-text-small); }
+.pk-setting > :is(.pk-date, .pk-number) { flex: none; width: 160px; }
+/* über die volle Breite: unter der Maus sieht man, welcher Schalter zu welchem Text gehört */
+@media (hover: hover) { .pk-setting:hover { background: var(--pk-hover); box-shadow: -8px 0 0 var(--pk-hover), 8px 0 0 var(--pk-hover); } }
 /* Reihenfolge: Liste, deren Zeilen mit zwei Knöpfen nach oben und unten rücken */
 .pk-order { list-style: none; margin: 0; padding: 0; border: 1px solid var(--pk-line); border-radius: var(--pk-radius); }
 .pk-order > li { display: flex; align-items: center; justify-content: space-between; gap: var(--pk-space-3); padding: var(--pk-space-2) var(--pk-space-3); }
